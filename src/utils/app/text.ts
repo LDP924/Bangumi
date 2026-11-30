@@ -77,21 +77,6 @@ export function sliceByVisualLength(str: string, maxLen: number, ellipsis: strin
 }
 
 /**
- * 按长度降序分段返回字号
- *
- * @param length 文本长度 (字符数或视觉长度)
- * @param steps [阈值, 字号] 分段表, 按阈值降序且末项为兜底
- */
-export function getAdaptiveFontSize(length: number, steps: readonly (readonly [number, number])[]) {
-  if (!steps.length) return 0
-
-  for (const [threshold, size] of steps) {
-    if (length >= threshold) return size
-  }
-  return steps[steps.length - 1][1]
-}
-
-/**
  * 居中头部标题的自适应字号: 视觉长度越长字号越小, 以显示更多文字
  *  - 16 为默认字号, 超长仍有 middle 省略兜底
  *

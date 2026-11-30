@@ -107,6 +107,8 @@ jobs:
             # 上游新增的 .github 文件 checkout 恢复不掉, 显式删除
             git diff HEAD --diff-filter=A --name-only -- .github/ | xargs -r git rm -q -f --
             git checkout HEAD -- .github/workflows/ .github/scripts/ 2>/dev/null || true
+            # 时间戳-only 冲突自动取上游侧 (上游 Last Modified 插件噪音, 2026-11-30 Sync#606 根因)
+            python3 .github/scripts/resolve-timestamp-conflicts.py || true
             # 剩余未解决冲突则放弃自动合并, 保留现场供人工处理
             if ! git diff --name-only --diff-filter=U | grep -q .; then
               git add -A
@@ -126,6 +128,17 @@ jobs:
           if ! git diff --cached --quiet; then
             git commit --amend --no-edit
           fi
+
+      - name: Verify fork patches survived (MT 管理器 data 访问块)
+        if: steps.check.outputs.has_updates == 'true'
+        run: |
+          if ! grep -q 'MTDataFilesProvider' android/app/build.gradle; then
+            echo "::error::fork 自有补丁 MTDataFilesProvider 在合并后丢失!"
+            echo "::error::android/app/build.gradle dependencies 中应保留:"
+            echo '::error::  implementation("com.github.L-JINBIN:MTDataFilesProvider:v1.0.0")'
+            exit 1
+          fi
+          echo "MTDataFilesProvider 补丁完好"
 
       - name: Push synced master
         if: steps.check.outputs.has_updates == 'true'
