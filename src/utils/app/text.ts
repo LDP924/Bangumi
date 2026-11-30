@@ -2,12 +2,15 @@
  * @Author: czy0729
  * @Date: 2026-09-08
  * @Last Modified by: czy0729
- * @Last Modified time: 2026-11-29 06:26:20
+ * @Last Modified time: 2026-11-29 21:25:07
  *
  * 纯文本处理（中日文优先、回复纯文本提取、视觉长度计算与截断, 拆分自 data-source.ts）
  */
 import { HTMLDecode, removeHTMLTag } from '../thirdParty/html'
+import { getAdaptiveFontSize } from './font-size'
 import { getSetting } from './utils'
+
+export { getAdaptiveFontSize }
 
 /**
  * 适配系统中文优先返回合适字符串
@@ -71,21 +74,6 @@ export function sliceByVisualLength(str: string, maxLen: number, ellipsis: strin
   }
 
   return result.length < str.length ? result + ellipsis : result
-}
-
-/**
- * 按长度降序分段返回字号
- *
- * @param length 文本长度 (字符数或视觉长度)
- * @param steps [阈值, 字号] 分段表, 按阈值降序且末项为兜底
- */
-export function getAdaptiveFontSize(length: number, steps: readonly (readonly [number, number])[]) {
-  if (!steps.length) return 0
-
-  for (const [threshold, size] of steps) {
-    if (length >= threshold) return size
-  }
-  return steps[steps.length - 1][1]
 }
 
 /**
