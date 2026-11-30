@@ -2,12 +2,15 @@
  * @Author: czy0729
  * @Date: 2026-09-08
  * @Last Modified by: czy0729
- * @Last Modified time: 2026-11-29 06:26:20
+ * @Last Modified time: 2026-11-29 21:25:07
  *
  * 纯文本处理（中日文优先、回复纯文本提取、视觉长度计算与截断, 拆分自 data-source.ts）
  */
 import { HTMLDecode, removeHTMLTag } from '../thirdParty/html'
+import { getAdaptiveFontSize } from './font-size'
 import { getSetting } from './utils'
+
+export { getAdaptiveFontSize }
 
 /**
  * 适配系统中文优先返回合适字符串
