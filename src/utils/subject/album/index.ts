@@ -99,8 +99,11 @@ export function search(query: Query, max: number = SEARCH_RESULT_LIMIT): SearchR
 
   // 查询指纹
   const finger = JSON.stringify(query || {})
+
+  // 截断长度参与缓存键: 否则先缓存的默认上限结果会覆盖后续更小的 max
+  const cacheKey = max === SEARCH_RESULT_LIMIT ? finger : `${finger}|${max}`
   const { tag, publisher, author, cate, year, x, sort } = query || {}
-  if (sort !== '随机' && SEARCH_CACHE[finger]) return SEARCH_CACHE[finger]
+  if (sort !== '随机' && SEARCH_CACHE[cacheKey]) return SEARCH_CACHE[cacheKey]
 
   let _list = []
 
@@ -119,7 +122,10 @@ export function search(query: Query, max: number = SEARCH_RESULT_LIMIT): SearchR
     if (match && cate)
       match = typeof cateIndex === 'number' && cateIndex >= 0 && item.c === cateIndex + 1
     if (match && year) match = matchYearPrefix(item.d, year)
-    if (match && x) match = x === '限制' ? item.x === 1 : x === '未知' ? !item.x : true
+    // x: '限制' = NSFW, '未知' = 全年龄; 未知取值不应落空成「命中全部」
+    if (match && x) {
+      match = x === '限制' ? item.x === 1 : x === '未知' ? !item.x : false
+    }
     if (match) _list.push(index)
   })
 
@@ -155,7 +161,7 @@ export function search(query: Query, max: number = SEARCH_RESULT_LIMIT): SearchR
     _finger: finger,
     _loaded: getTimestamp()
   }
-  SEARCH_CACHE[finger] = result
+  SEARCH_CACHE[cacheKey] = result
   ensureRecordLimit(SEARCH_CACHE, 50)
 
   return result

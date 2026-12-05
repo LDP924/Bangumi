@@ -92,10 +92,13 @@ export function search(query: Query, max: number = SEARCH_RESULT_LIMIT): SearchR
 
   // 查询指纹
   const finger = JSON.stringify(query || {})
+
+  // 截断长度参与缓存键: 否则先缓存的默认上限结果会覆盖后续更小的 max
+  const cacheKey = max === SEARCH_RESULT_LIMIT ? finger : `${finger}|${max}`
   const { tag, platform, year, dev, playtime, cn, x, sort } = query || {}
 
-  if (sort !== '随机' && SEARCH_CACHE[finger]) {
-    return SEARCH_CACHE[finger]
+  if (sort !== '随机' && SEARCH_CACHE[cacheKey]) {
+    return SEARCH_CACHE[cacheKey]
   }
 
   let _list = []
@@ -124,10 +127,16 @@ export function search(query: Query, max: number = SEARCH_RESULT_LIMIT): SearchR
         match = item.cn >= 1
       } else if (cn === '无') {
         match = !item.cn
+      } else {
+        // 未知取值不应落空成「命中全部」
+        match = false
       }
     }
     /** 分级: 限制 = nsfw 已打标, 未知 = 未打标 (bgm 未标记的条目实际分级未知) */
-    if (match && x) match = x === '限制' ? item.x === 1 : x === '未知' ? !item.x : true
+    // x: '限制' = NSFW, '未知' = 全年龄; 未知取值不应落空成「命中全部」
+    if (match && x) {
+      match = x === '限制' ? item.x === 1 : x === '未知' ? !item.x : false
+    }
     if (match) _list.push(index)
   })
 
@@ -163,7 +172,7 @@ export function search(query: Query, max: number = SEARCH_RESULT_LIMIT): SearchR
     _finger: finger,
     _loaded: getTimestamp()
   }
-  SEARCH_CACHE[finger] = result
+  SEARCH_CACHE[cacheKey] = result
   ensureRecordLimit(SEARCH_CACHE, 50)
 
   return result

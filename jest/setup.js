@@ -2,7 +2,7 @@
  * @Author: czy0729
  * @Date: 2026-05-17 04:42:03
  * @Last Modified by: czy0729
- * @Last Modified time: 2026-11-30 08:00:34
+ * @Last Modified time: 2026-12-05 00:49:29
  */
 const path = require('path')
 
@@ -45,29 +45,31 @@ jest.mock('@constants/device', () => ({
 }))
 
 // 完整覆盖 src/utils/dev 全部导出, 测试文件无需再局部 mock;
-// 需断言日志时直接 import { logger } from '@utils/dev' (mock 按 resolved 路径注册, 相对路径导入同样生效);
-// 用 doMock 而非 mock: 路径参数引用 mockRootDir, mock 会被 babel-plugin-jest-hoist 提升到声明之前
-jest.doMock(mockRootDir + '/src/utils/dev', () => ({
-  __esModule: true,
-  globalLog: jest.fn(),
-  globalWarn: jest.fn(),
-  rerender: jest.fn(),
-  r: jest.fn(),
-  rc: (_parent, name) => String(name),
-  now: () => '00:00:00',
-  ll: jest.fn(),
-  log: jest.fn(),
-  fill: (str = '') => String(str),
-  logger: {
+// createLogger 走真实实现 (与生产同步), 只把底层 logger 的 7 个方法换成 spy 拦截输出
+jest.doMock(mockRootDir + '/src/utils/dev', () => {
+  const actual = jest.requireActual(mockRootDir + '/src/utils/dev/logger')
+  const { logger, createLogger } = actual
+  const names = ['log', 'info', 'success', 'warn', 'error', 'yellow', 'purple']
+  names.forEach(name => {
+    if (!jest.isMockFunction(logger[name])) jest.spyOn(logger, name).mockImplementation(() => {})
+  })
+
+  return {
+    __esModule: true,
+    globalLog: jest.fn(),
+    globalWarn: jest.fn(),
+    rerender: jest.fn(),
+    r: jest.fn(),
+    rc: (_parent, name) => String(name),
+    now: () => '00:00:00',
+    ll: jest.fn(),
     log: jest.fn(),
-    info: jest.fn(),
-    success: jest.fn(),
-    warn: jest.fn(),
-    error: jest.fn(),
-    yellow: jest.fn(),
-    purple: jest.fn()
+    fill: (str = '') => String(str),
+    logger,
+    isTestEnv: () => true,
+    createLogger
   }
-}))
+})
 
 // 注意: 本替身的 cheerio 与 src/utils/thirdParty/html/parse.ts 不同参 (不传 removeCF / decodeEntities),
 // 断言 cHtml、文本实体这类结果时会与生产不一致; 需要生产口径的用例可局部覆盖 @utils 并接回真实门面
@@ -90,7 +92,8 @@ jest.mock(
     const { decodeEntitiesLoose } = require(mockRootDir + '/src/utils/thirdParty/html/decode-loose')
     const { removeHTMLTag, HTMLTrim } = require(mockRootDir + '/src/utils/thirdParty/html/tag')
     const { asc, desc } = require(mockRootDir + '/src/utils/utils/sort')
-    const { clamp, safeObject, titleCase, trim } = require(mockRootDir + '/src/utils/utils/base')
+    const { clamp, createItemKey, safeObject, titleCase, trim } = require(mockRootDir +
+      '/src/utils/utils/base')
     // date 为真实实现 (格式化算术需与生产一致); getTimestamp 仍为固定值, 二者时间源不同, 勿在同一断言混用
     const { date } = require(mockRootDir + '/src/utils/thirdParty/date')
     const { getAdaptiveFontSize } = require(mockRootDir + '/src/utils/app/font-size')
@@ -154,6 +157,7 @@ jest.mock(
       postTask,
       date,
       clamp,
+      createItemKey,
       getAdaptiveFontSize,
       navigationReference: jest.fn(),
       HTMLDecode,
