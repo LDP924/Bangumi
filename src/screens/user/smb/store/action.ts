@@ -2,17 +2,17 @@
  * @Author: czy0729
  * @Date: 2024-09-05 15:31:01
  * @Last Modified by: czy0729
- * @Last Modified time: 2024-09-05 15:32:44
+ * @Last Modified time: 2026-12-08 12:00:00
  */
 import { toJS } from 'mobx'
 import { discoveryStore, smbStore, userStore } from '@stores'
 import { alert, confirm, confirmDanger, getTimestamp, info } from '@utils'
-import Crypto from '@utils/thirdParty/crypto'
+import { createLogger } from '@utils/dev'
 import { queue, t } from '@utils/fetch'
 import { get, update } from '@utils/kv'
+import Crypto from '@utils/thirdParty/crypto'
 import { IOS, WEB } from '@constants'
 import i18n from '@constants/i18n'
-import { Navigation } from '@types'
 import {
   ACTION_CLOSE_DIRECTORY,
   ACTION_CONNECT,
@@ -23,10 +23,15 @@ import {
   ACTION_OPEN_DIRECTORY,
   LIMIT
 } from '../ds'
-import { Sort } from '../types'
 import { smbList, webDAVList } from '../utils'
 import Fetch from './fetch'
-import { EXCLUDE_STATE, STATE } from './ds'
+import { EXCLUDE_STATE } from './ds'
+
+import type { STATE } from './ds'
+import type { Navigation } from '@types'
+import type { Sort } from '../types'
+
+const { err } = createLogger('SMB', 'info')
 
 export default class Action extends Fetch {
   /** smb 扫描 */
@@ -705,7 +710,7 @@ export default class Action extends Fetch {
       async () => {
         try {
           const data = await get(`smb_${myUserId}`)
-          const configs = Crypto.get(data)
+          const configs = Crypto.get(data as string)
           if (Array.isArray(configs) && configs.length) {
             smbStore.replaceData(configs)
 
@@ -718,7 +723,10 @@ export default class Action extends Fetch {
             info('已覆盖')
             return
           }
-        } catch {}
+        } catch (error) {
+          // 解密/解析失败与「云端没有数据」给出的提示相同, 补日志便于区分
+          err('download', error)
+        }
 
         alert('下载失败，可能没有数据或者数据格式出错')
       }

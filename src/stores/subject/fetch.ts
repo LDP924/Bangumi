@@ -2,7 +2,7 @@
  * @Author: czy0729
  * @Date: 2023-04-16 13:33:56
  * @Last Modified by: czy0729
- * @Last Modified time: 2026-11-12 05:23:23
+ * @Last Modified time: 2026-12-08 07:02:44
  */
 import { getTimestamp, HTMLTrim, omit, queue } from '@utils'
 import { getBucketId } from '@utils/bucket'
@@ -53,7 +53,8 @@ import {
 } from './init'
 import { isRankFresh, isSnapshotFresh, mapV0Episodes, RANK_KV_LIMIT, uniqById } from './utils'
 
-import type { EpId, MonoId, RatingStatus, ResponseV0Episodes, SubjectId } from '@types'
+import type { ResultData } from '@utils/kv/type'
+import type { V0Subject, EpId, MonoId, RatingStatus, ResponseV0Episodes, SubjectId } from '@types'
 import type { STATE } from './init'
 import type {
   ApiSubjectResponse,
@@ -67,8 +68,6 @@ import type {
   SubjectFormCDN,
   SubjectRank
 } from './types'
-import type { V0Subject } from '@utils/fetch.v0/types'
-import type { ResultData } from '@utils/kv/type'
 
 export default class Fetch extends Computed {
   /** 条目信息 */
@@ -180,15 +179,18 @@ export default class Fetch extends Computed {
       const key = `subjectV2${getBucketId(subjectId)}` as `subjectV2${number}`
       const now = getTimestamp()
       if (!data?.id) {
-        this.setState({
-          [key]: {
-            [subjectId]: {
-              ...INIT_SUBJECT_V2,
-              _loaded: now
+        // 已有快照 (id 非空) 时保留, 避免一次失败清空; 没有缓存才记 _loaded, 维持原口径
+        if (!this.subjectV2(subjectId).id) {
+          this.setState({
+            [key]: {
+              [subjectId]: {
+                ...INIT_SUBJECT_V2,
+                _loaded: now
+              }
             }
-          }
-        })
-        this.save(key)
+          })
+          this.save(key)
+        }
         return false
       }
 
@@ -506,7 +508,7 @@ export default class Fetch extends Computed {
         3
       )) || []
     const success = results.filter(
-      (item): item is Exclude<typeof results[number], null> => item !== null
+      (item): item is Exclude<(typeof results)[number], null> => item !== null
     )
     success.sort((a, b) => a.page - b.page)
     if (!success.length) return this.subjectComments(subjectId)
@@ -613,9 +615,15 @@ export default class Fetch extends Computed {
     }
   }
 
+  /** 人物作品最近一次请求的筛选, 用于丢弃切换筛选后迟到的响应 */
+  private _monoWorksFilter: Record<string, string> = {}
+
   /** 人物作品 */
   fetchMonoWorks = async (args: FetchMonoWorksArgs, refresh?: boolean) => {
     const { monoId, position, order } = args || {}
+    const FILTER_KEY = `${position || ''}|${order || ''}`
+    this._monoWorksFilter[monoId] = FILTER_KEY
+
     const STATE_KEY = 'monoWorks'
     const ITEM_KEY = monoId
     const LIMIT = 24
@@ -628,6 +636,10 @@ export default class Fetch extends Computed {
       })
 
       const next = cheerioMonoWorks(html)
+
+      // 请求期间已切换筛选, 迟到的响应不写入
+      if (this._monoWorksFilter[monoId] !== FILTER_KEY) return this[STATE_KEY](ITEM_KEY)
+
       this.setState({
         [STATE_KEY]: {
           [ITEM_KEY]: {
@@ -883,6 +895,17 @@ export default class Fetch extends Computed {
 
     const key = 'rank'
     const key2 = 'nsfw'
+
+    // setState 对 observable 对象只合并子键, 过期项需在 observable 上直接删除
+    const currentRank = this.state[key] as Record<string | number, SubjectRank | undefined>
+    Object.keys(currentRank).forEach(itemKey => {
+      if (!state[itemKey]) delete currentRank[itemKey]
+    })
+    const currentNsfw = this.state[key2] as Record<string | number, boolean | undefined>
+    Object.keys(currentNsfw).forEach(itemKey => {
+      if (!nsfw[itemKey]) delete currentNsfw[itemKey]
+    })
+
     this.setState({
       [key]: state,
       [key2]: nsfw
@@ -893,7 +916,7 @@ export default class Fetch extends Computed {
     return true
   }
 
-  updateVIB = (subjectId: SubjectId, data: Partial<typeof STATE.vib[0]>) => {
+  updateVIB = (subjectId: SubjectId, data: Partial<(typeof STATE.vib)[0]>) => {
     const key = 'vib'
     this.setState({
       [key]: {

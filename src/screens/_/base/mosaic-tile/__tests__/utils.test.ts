@@ -80,6 +80,16 @@ describe('getMonthColumns', () => {
     expect(getMonthColumns(days)).toEqual({ 12: 0, 1: 0 })
   })
 
+  it('跨月时按 7 天为一列计算下标', () => {
+    const days = [
+      ...Array.from({ length: 14 }, (_, index) => `2026-12-${String(index + 1).padStart(2, '0')}`),
+      '2027-01-01'
+    ]
+
+    // 第 15 天落在第 3 列 (下标 2), 列宽写成 8 会得到 1
+    expect(getMonthColumns(days)).toEqual({ 12: 0, 1: 2 })
+  })
+
   it('空数组返回空对象', () => {
     expect(getMonthColumns([])).toEqual({})
   })
@@ -128,5 +138,19 @@ describe('getMosaicFrame', () => {
     expect(second).toBe(first)
     expect(first.days.length).toBeGreaterThan(0)
     expect(first.monthColumns).toEqual(getMonthColumns(first.days))
+  })
+
+  it('跨天后重建缓存', () => {
+    jest.useFakeTimers()
+    jest.setSystemTime(new Date(2026, 11, 1, 12))
+    const firstDays = getMosaicFrame().days
+
+    jest.setSystemTime(new Date(2026, 11, 2, 12))
+    const frame = getMosaicFrame()
+
+    // 缓存对象是原地复用的, 用 days 数组的引用变化判断是否重建
+    expect(frame.days).not.toBe(firstDays)
+    expect(frame.todayStr).toBe('2026-12-02')
+    jest.useRealTimers()
   })
 })

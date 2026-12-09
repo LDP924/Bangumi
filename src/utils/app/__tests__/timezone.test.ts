@@ -2,7 +2,7 @@
  * @Author: czy0729
  * @Date: 2026-05-12
  * @Last Modified by: czy0729
- * @Last Modified time: 2026-09-08
+ * @Last Modified time: 2026-12-08 17:00:00
  *
  * timezone.ts 单元测试
  */
@@ -250,16 +250,14 @@ describe('getOnAir', () => {
     expect(result.isOnair).toBe(false)
   })
 
-  // [问题] time 为数字类型时 h 和 m 初始为空，但 toLocal 默认填充为 '00'
-  it('[问题] time 为数字类型时 h 和 m 初始为空，但 toLocal 默认填充为 00', () => {
+  it('time 为数字类型时按 4 位时间解析', () => {
     const onAir = { timeCN: 2330 as any, weekDayCN: 5 }
     const result = getOnAir(onAir, {})
-    // typeof 2330 !== 'string' => h='', m=''，但 toLocal mock 对空字符串返回 '0000'
-    expect(result.h).toBe('00')
-    expect(result.m).toBe('00')
+    expect(result.h).toBe('23')
+    expect(result.m).toBe('30')
   })
 
-  it('[问题] onAirUser._loaded 存在但 timeCN/weekDayCN 为 undefined 时 isOnair 为 false', () => {
+  it('onAirUser._loaded 存在但 timeCN/weekDayCN 为 undefined 时 isOnair 为 false', () => {
     const onAir = {}
     const onAirUser = { _loaded: true }
     const result = getOnAir(onAir, onAirUser)
@@ -317,7 +315,7 @@ describe('saveCalenderEvent', () => {
     expect(require('../../ui').confirm).not.toHaveBeenCalled()
   })
 
-  it('[问题] duration 格式不匹配正则时 dateEnd 不增加', async () => {
+  it('duration 格式不匹配正则时 dateEnd 不增加', async () => {
     const { calendarEventsRequestPermissions, calendarEventsSaveEvent } = require('../../calendar')
     calendarEventsRequestPermissions.mockResolvedValueOnce('authorized')
     calendarEventsSaveEvent.mockResolvedValueOnce('cal-id-1')

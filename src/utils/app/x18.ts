@@ -2,12 +2,13 @@
  * @Author: czy0729
  * @Date: 2026-09-08
  * @Last Modified by: czy0729
- * @Last Modified time: 2026-09-08
+ * @Last Modified time: 2026-12-08 11:00:00
  *
  * 敏感条目判断（nsfw ID 集合 + 关键词, 归并自 data-source.ts）
  */
 import { getJSON } from '@assets/json'
 import { ensureCacheLimit } from '../cache'
+import { matchBlockedKeyword } from './keyword'
 import {
   NSFW_CACHE_MAP,
   NSFW_CACHE_MAX,
@@ -28,7 +29,10 @@ export function x18(subjectId: SubjectId, title?: string): boolean {
   // 懒加载敏感 ID 集合（空数组时允许重试）
   if (!NSFW_SET || !NSFW_SET.size) {
     const ids: number[] = getJSON('nsfw_id_distribution', [], true)
-    if (!ids.length) return false
+    if (!ids.length) {
+      // ID 集合不可用时仍按 title 关键词判定
+      return title ? NSFW_KEYWORDS.some(keyword => title.includes(keyword)) : false
+    }
     NSFW_SET = new Set(ids)
   }
 
@@ -64,7 +68,7 @@ export function x18s(str: string) {
   const key = `${X18_DS.length}|${_str}`
   if (X18S_CACHE_MAP.has(key)) return X18S_CACHE_MAP.get(key)!
 
-  const result = X18_DS.some(item => _str.includes(item))
+  const result = X18_DS.some(item => matchBlockedKeyword(_str, item))
   X18S_CACHE_MAP.set(key, result)
   ensureCacheLimit(X18S_CACHE_MAP, X18S_CACHE_MAX)
   return result

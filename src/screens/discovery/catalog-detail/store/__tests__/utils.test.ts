@@ -81,6 +81,16 @@ describe('sortByTimestamp', () => {
     expect(sortByTimestamp(list).map(({ id }) => id)).toEqual([1, 2])
   })
 
+  it('括号内的日期不参与解析', () => {
+    const list = [
+      item({ id: 1, info: '（2024年1月1日）2025年9月26日' }),
+      item({ id: 2, info: '2024年6月1日' })
+    ]
+
+    // 剥离括号后取 2025-09-26, 未剥离会误取括号内的 2024-01-01
+    expect(sortByTimestamp(list).map(({ id }) => id)).toEqual([1, 2])
+  })
+
   it('ISO 与仅年份格式都能解析', () => {
     const list = [item({ id: 1, info: '2013-3-31' }), item({ id: 2, info: '2023' })]
 
@@ -161,6 +171,20 @@ describe('enrichListWithScore', () => {
     expect(mockRatingScore).toHaveBeenNthCalledWith(2, 2)
     expect(result).not.toBe(list)
     expect(result.map(({ score }) => score)).toEqual([8.2, 9.9])
+    expect(result.map(({ rank }) => rank)).toEqual([11, 22])
+    expect(result.map(({ total }) => total)).toEqual([101, 202])
+  })
+
+  it('只有 total 变化时也返回新数组', () => {
+    mockRatingScore.mockReturnValue(8.1)
+    mockRatingRank.mockReturnValue(10)
+    mockRatingTotal.mockReturnValue(999)
+
+    const list = [item({ id: 1, score: 8.1, rank: 10, total: 100 })]
+    const result = enrichListWithScore(list)
+
+    expect(result).not.toBe(list)
+    expect(result[0].total).toBe(999)
   })
 
   it('列表含空项时不崩, 并原样保留', () => {
