@@ -2,85 +2,76 @@
  * @Author: czy0729
  * @Date: 2021-11-26 03:14:32
  * @Last Modified by: czy0729
- * @Last Modified time: 2026-10-30 00:00:00
+ * @Last Modified time: 2026-12-09 00:00:00
  */
-import { useCallback, useRef, useState } from 'react'
+import { useMemo } from 'react'
 import { observer } from 'mobx-react'
-import { FixedBtn } from '@_'
-import { rakuenStore, useStore } from '@stores'
-import { feedback } from '@utils'
-import { useFocusEffect } from '@utils/hooks'
-import List from './list'
-import { COMPONENT } from './ds'
+import { ListView } from '@components'
+import { PaginationList } from '@_'
+import { _, useStore } from '@stores'
+import { keyExtractor } from '@utils'
+import { LIMIT_LIST, WEB } from '@constants'
+import { STATUS_BAR_HEIGHT } from '@styles'
+import FixedToggle from './fixed-toggle'
+import { useFixedFloor, useListElements } from './hooks'
+import { LISTVIEW_PROPS, VIEWABILITY_CONFIG } from './ds'
+import { styles } from './styles'
 
-import type { HandleViewableItemsChanged, Props } from './types'
+import type { ListEmpty } from '@types'
+import type { CommentsItemWithSub } from '@stores/rakuen/types'
+import type { Props } from './types'
 import type { Ctx } from '../../types'
 
 function ListWrap({ forwardRef, onScrollTo, onShowFixedTextarea, onScrollToIndexFailed }: Props) {
-  const { $ } = useStore<Ctx>(COMPONENT)
+  const { $ } = useStore<Ctx>()
 
-  /** 当前可见的楼层 id（state 只用于渲染控制） */
-  const [viewableItem, setViewableItem] = useState<string>('')
+  const { handleViewableItemsChanged } = useFixedFloor()
 
-  /** 当前楼层 index（不影响渲染） */
-  const viewableIndexRef = useRef<number>(0)
-
-  /** 可见项变化时的处理逻辑 */
-  const handleViewableItemsChanged = useCallback<HandleViewableItemsChanged>(
-    ({ viewableItems }) => {
-      if (!rakuenStore.setting.showFixedToggleFloorBtn || !viewableItems?.length) return
-
-      // 取第一个最靠前的 item
-      const firstItem = viewableItems[0]
-      const id = String(firstItem?.item?.id || '')
-
-      // 避免无意义的重复 setState
-      setViewableItem(prev => {
-        if (prev === id) return prev
-        viewableIndexRef.current = firstItem.index
-        return id
-      })
-    },
-    []
+  const { topicId } = $
+  const event = useMemo(
+    () =>
+      ({
+        id: '帖子.跳转',
+        data: { topicId }
+      } as const),
+    [topicId]
   )
 
-  /** 折叠逻辑 */
-  const handleToggle = useCallback(() => {
-    const id = viewableItem
-    if (!id) return
+  const { renderItem } = useListElements({
+    event,
+    postId: $.postId,
+    authorId: $.topic.userId,
+    onShowFixedTextarea
+  })
 
-    const prevIndex = viewableIndexRef.current
-    $.toggleExpand(id)
+  const passProps = {
+    ...LISTVIEW_PROPS,
+    keyExtractor,
+    style: _.ios(_.container.content, _.container.flex),
+    contentContainerStyle: WEB ? _.container.bottom : styles.list,
+    lazy: $.postId ? undefined : 4,
+    progressViewOffset: _.ios(STATUS_BAR_HEIGHT, 0),
+    removeClippedSubviews: true,
+    renderItem,
+    viewabilityConfig: VIEWABILITY_CONFIG,
+    onViewableItemsChanged: handleViewableItemsChanged,
+    onScroll: $.onScroll,
+    onScrollToIndexFailed,
+    onHeaderRefresh: $.fetchTopic
+  } as const
 
-    requestAnimationFrame(() => {
-      onScrollTo(prevIndex, false, false, 88)
-      feedback(true)
-    })
-  }, [$, onScrollTo, viewableItem])
-
-  // 失去焦点时隐藏按钮 (比如进入了某个用户空间)
-  useFocusEffect(
-    useCallback(() => {
-      return () => setViewableItem('')
-    }, [])
-  )
-
-  const { expands } = $.state
-  const isExpanded = expands.includes(viewableItem)
+  // $.comments 是 freeze 的只读结构, 列表侧按可写类型消费 (不做任何修改)
+  const comments = $.comments as unknown as ListEmpty<CommentsItemWithSub>
+  const { list } = comments
 
   return (
     <>
-      <List
-        forwardRef={forwardRef}
-        data={$.comments}
-        postId={$.postId}
-        onViewableItemsChanged={handleViewableItemsChanged}
-        onScroll={$.onScroll}
-        onScrollToIndexFailed={onScrollToIndexFailed}
-        onHeaderRefresh={$.fetchTopic}
-        onShowFixedTextarea={onShowFixedTextarea}
-      />
-      {isExpanded && <FixedBtn onPress={handleToggle}>收起楼层</FixedBtn>}
+      {WEB || list.length <= LIMIT_LIST ? (
+        <ListView {...passProps} ref={forwardRef} data={comments} />
+      ) : (
+        <PaginationList {...passProps} forwardRef={forwardRef} data={list} limit={24} />
+      )}
+      <FixedToggle onScrollTo={onScrollTo} />
     </>
   )
 }

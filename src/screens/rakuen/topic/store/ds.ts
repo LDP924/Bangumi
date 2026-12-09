@@ -22,10 +22,7 @@ export const RESET_STATE = {
   visibleBottom: Math.floor(_.window.height * 1.2),
 
   /** 当前页面实例是否在路由栈中 (用于退出页面后马上拦截剩余的请求) */
-  focused: false,
-
-  /** 当前页面实例是否操作过 (用于进入页面时不显示过多看不见的模块) */
-  scrolled: false
+  focused: false
 }
 
 export const EXCLUDE_STATE = {
@@ -97,7 +94,13 @@ export const EXCLUDE_STATE = {
   recommendVisible: false,
 
   /** 相关帖子请求中 */
-  recommendLoading: false
+  recommendLoading: false,
+
+  /** 当前可见楼层 id (收起楼层按钮用) */
+  viewableFloorId: '',
+
+  /** 当前可见楼层 index (收起楼层按钮用) */
+  viewableFloorIndex: 0
 }
 
 export const STATE = {
