@@ -2,10 +2,11 @@
  * @Author: czy0729
  * @Date: 2026-12-09
  * @Last Modified by: czy0729
- * @Last Modified time: 2026-12-09 20:00:00
+ * @Last Modified time: 2026-12-11 23:23:33
  *
  * 冷启动设置快照上报, 并按面板命令修改当前设置
  */
+import { DevSettings, NativeModules } from 'react-native'
 import { DEBUG_HEADERS, getDeviceInfo, getRenderTraceOrigin, getSession } from './ds'
 
 import type { SettingsAckResult, SettingsCommand } from './types'
@@ -101,6 +102,25 @@ function applySafely(command: SettingsCommand): SettingsAckResult {
 function applyCommand(command: SettingsCommand) {
   const { rakuenStore, systemStore, themeStore } = require('@stores') as typeof import('@stores')
   const { group, key, value } = command
+
+  if (group === 'debug') {
+    if (key !== 'reload') throw new Error(`unknown debug key: ${key}`)
+
+    // 先完成回执/长轮询收尾，再重载，避免命令状态卡在 pending
+    setTimeout(() => {
+      try {
+        // Expo 49 / bare Android 没有 reloadAppAsync，使用 RN 原生开发重载
+        if (typeof DevSettings.reload === 'function') {
+          DevSettings.reload('umami')
+          return
+        }
+
+        const nativeDevSettings = NativeModules.DevSettings as { reload?: () => void } | undefined
+        nativeDevSettings?.reload?.()
+      } catch {}
+    }, 100)
+    return
+  }
 
   if (group === 'setting') {
     systemStore.setSetting(key as Parameters<typeof systemStore.setSetting>[0], value)

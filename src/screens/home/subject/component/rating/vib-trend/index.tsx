@@ -2,8 +2,9 @@
  * @Author: czy0729
  * @Date: 2025-02-14 04:45:21
  * @Last Modified by: czy0729
- * @Last Modified time: 2026-11-17 06:10:51
+ * @Last Modified time: 2026-12-11 23:24:41
  */
+import { useCallback } from 'react'
 import { View } from 'react-native'
 import { observer } from 'mobx-react'
 import { ActionSheet, Flex, Text } from '@components'
@@ -27,6 +28,11 @@ function VibTrend() {
 
   const { rating, vib, subjectId, subjectType } = $
   const data = useVIBTrend(subjectId)
+
+  const handleTrendPress = useCallback(() => {
+    setTrue()
+    t('条目.趋势', { subjectId })
+  }, [setTrue, subjectId])
 
   if (!subjectType || !rating?.score) return null
 
@@ -57,12 +63,12 @@ function VibTrend() {
             bold
             align='center'
           >
-            VIB {vibLabel} ({getPercentile(typeScoreData, Number(vibLabel))})
+            {`VIB ${vibLabel} (${getPercentile(typeScoreData, Number(vibLabel))})`}
           </Text>
         )}
         {isActive && (
           <Text style={styles.typeScoreText} type='primary' size={8} bold align='center'>
-            {score} ({getPercentile(typeScoreData, Number(score))})
+            {`${score} (${getPercentile(typeScoreData, Number(score))})`}
           </Text>
         )}
         <View
@@ -83,10 +89,7 @@ function VibTrend() {
         style={styles.trend}
         name='md-trending-up'
         size={18}
-        onPress={() => {
-          setTrue()
-          t('条目.趋势', { subjectId })
-        }}
+        onPress={handleTrendPress}
       />
       <ActionSheet height={data.length ? 560 : 360} show={state} onClose={setFalse}>
         <Text type='sub' size={12} bold align='center'>
@@ -123,7 +126,7 @@ function VibTrend() {
                 return (
                   <Flex key={`${item.month}|${item.title}`} style={_.mt.xs} justify='center'>
                     <Text style={styles.label} size={12} lineHeight={24} noWrap>
-                      {item.month} · {item.title}{' '}
+                      {`${item.month} · ${item.title} `}
                     </Text>
                     <Flex style={styles.value}>
                       <View style={up && styles.reverse}>
@@ -132,8 +135,7 @@ function VibTrend() {
                         </Text>
                       </View>
                       <Text size={12} lineHeight={24} bold noWrap>
-                        {'  '}
-                        {item.value.slice(0, 5)}
+                        {`  ${item.value.slice(0, 5)}`}
                       </Text>
                     </Flex>
                   </Flex>

@@ -2,11 +2,11 @@
  * @Author: czy0729
  * @Date: 2022-07-09 16:36:29
  * @Last Modified by: czy0729
- * @Last Modified time: 2026-09-28 10:00:00
+ * @Last Modified time: 2026-12-11 23:26:42
  *
  * 书籍章节 / 卷数进度编辑区块
  */
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { View } from 'react-native'
 import { Button, Flex, Heatmap, Input, ProgressBar, Text } from '@components'
 import { SectionTitle } from '@_'
@@ -44,6 +44,15 @@ const BookEp = memo(
 
     const canSubmit = !!status.name && status.name !== '未收藏'
 
+    const handleSubmitEditing = useCallback(() => doUpdateBookEp(), [doUpdateBookEp])
+    const changeTextHandlers = useMemo(
+      () => ({
+        chap: (text: string) => onChangeText('chap', text.replace(/[^\d]/g, '')),
+        vol: (text: string) => onChangeText('vol', text.replace(/[^\d]/g, ''))
+      }),
+      [onChangeText]
+    )
+
     const elRight = useMemo(
       () => (
         <>
@@ -79,10 +88,8 @@ const BookEp = memo(
               clearButtonMode='never'
               returnKeyType='done'
               returnKeyLabel='更新'
-              onChangeText={
-                canSubmit ? text => onChangeText(type, text.replace(/[^\d]/g, '')) : undefined
-              }
-              onSubmitEditing={canSubmit ? () => doUpdateBookEp() : undefined}
+              onChangeText={canSubmit ? changeTextHandlers[type] : undefined}
+              onSubmitEditing={canSubmit ? handleSubmitEditing : undefined}
               onScrollIntoViewIfNeeded={onScrollIntoViewIfNeeded}
             />
             {!!totalNumber && Number(totalNumber) !== 0 && (
@@ -99,9 +106,7 @@ const BookEp = memo(
               </Flex>
             )}
             {!!total && Number(total) !== 0 && (
-              <Text style={styles.total} type='sub'>
-                / {total}
-              </Text>
+              <Text style={styles.total} type='sub'>{`/ ${total}`}</Text>
             )}
           </View>
           {canSubmit && (
