@@ -36,6 +36,7 @@ bgm.tv (Bangumi) 第三方客户端，React Native (Expo SDK 58) 项目。作者
 - 除非文件被编辑过，否则不要重复阅读已读过的文件
 - 输出追求简洁，但推理过程必须详尽
 - **类型不要重复定义**：子组件 / hook 参数优先 `Pick` 上层 `Props`（必选性不同用 `Required`，字段不同用 `Override`，样式用 `WithViewStyles`），语义或必选性不同才本地定义，细则见 `.claude/docs/component.md`「类型定义规范」
+- **事件回调用 `useStableFn`，要当 hook 依赖或延后执行需旧数据的才用 `useCallback`**，见 `.claude/docs/component.md`「useCallback 与 useStableFn 的选择」
 - 代码审查只输出有问题或需要关注的地方，按严重程度排列；除非用户明确要求，不输出「已验证正确 / 等价性通过 / 无问题」类结论，也不复述做了什么改动
 
 ## 注释规范（内容口径）
@@ -58,9 +59,10 @@ bgm.tv (Bangumi) 第三方客户端，React Native (Expo SDK 58) 项目。作者
 | 新建/修改可复用组件（components/）         | [.claude/docs/component.md](.claude/docs/component.md)       |
 | 定义类型 / Props（含子组件、hook 参数）    | [.claude/docs/component.md](.claude/docs/component.md)       |
 | 新建/修改 Popover（长按菜单、系统菜单）    | [.claude/docs/popover.md](.claude/docs/popover.md)           |
-| 新建/修改 MobX Store                       | [.claude/docs/store.md](.claude/docs/store.md)               |
+| 新建/修改 MobX Store；computed 依赖收窄、引用稳定与无关重渲染                       | [.claude/docs/store.md](.claude/docs/store.md)               |
 | API 请求相关                               | [.claude/docs/api.md](.claude/docs/api.md)                   |
 | 测试规范                                   | [.claude/docs/testing.md](.claude/docs/testing.md)           |
+| Render Trace 可避免更新诊断与处理          | [.claude/docs/render-trace.md](.claude/docs/render-trace.md) |
 | Token 预算规则                             | [.claude/docs/token-budget.md](.claude/docs/token-budget.md) |
 | 代码规范与风格                             | [.claude/docs/code-style.md](.claude/docs/code-style.md)     |
 
@@ -78,5 +80,6 @@ bgm.tv (Bangumi) 第三方客户端，React Native (Expo SDK 58) 项目。作者
 - 新增路径别名、导航结构变化、技术栈升级 → 更新 `architecture.md`
 - 发现代码风格约定与文档不符 → 更新 `code-style.md`
 - 测试规范变化 → 更新 `testing.md`
+- Render Trace 诊断或可避免更新处理方式变化 → 更新 `render-trace.md`
 
 原则：改了什么就更新什么，不要等用户提醒。

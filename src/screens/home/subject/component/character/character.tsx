@@ -2,15 +2,16 @@
  * @Author: czy0729
  * @Date: 2019-03-26 00:54:51
  * @Last Modified by: czy0729
- * @Last Modified time: 2026-06-06 07:33:07
+ * @Last Modified time: 2026-12-14 01:23:56
  */
-import { useCallback, useMemo } from 'react'
+import { useMemo } from 'react'
 import { Heatmap, HorizontalList } from '@components'
 import { InView } from '@_'
 import { _ } from '@stores'
 import { desc, stl } from '@utils'
 import { memo } from '@utils/decorators'
 import { t } from '@utils/fetch'
+import { useStableFn } from '@utils/hooks'
 import { FROZEN_OBJECT, HOST_BGM_STATIC } from '@constants'
 import { TITLE_CHARACTER } from '../../ds'
 import IconCharacter from '../icon/character'
@@ -31,61 +32,56 @@ const Character = memo(
     subjectName
   }) => {
     // 处理角色图片，避免重复逻辑
-    const processedCrt = (crt || [])
-      .map(item => {
-        try {
-          let image = item?.image || ''
-          if (typeof image === 'string' && image.includes('/r/')) {
-            const parts = image.split('/l/')
-            image = parts[1] ? `${HOST_BGM_STATIC}/pic/crt/g/${parts[1]}` : image
-          }
-          return { ...item, image }
-        } catch {
-          return item
-        }
+    const processedCrt = useMemo(
+      () =>
+        (crt || [])
+          .map(item => {
+            try {
+              let image = item?.image || ''
+              if (typeof image === 'string' && image.includes('/r/')) {
+                const parts = image.split('/l/')
+                image = parts[1] ? `${HOST_BGM_STATIC}/pic/crt/g/${parts[1]}` : image
+              }
+              return { ...item, image }
+            } catch {
+              return item
+            }
+          })
+          .sort((a, b) => desc(getSortValue(a), getSortValue(b))),
+      [crt]
+    )
+
+    const elRight = useMemo(() => (showCharacter ? <IconCharacter /> : null), [showCharacter])
+
+    const handleNavigate = useStableFn(({ id, name, nameJP, _image }: Crt) => {
+      navigation.push('Mono', {
+        monoId: `character/${id}`,
+        _name: name,
+        _jp: nameJP,
+        _image,
+        _count: crtCounts[id] || 0,
+        _subjectName: subjectName
       })
-      .sort((a, b) => desc(getSortValue(a), getSortValue(b)))
 
-    const elRight = useMemo(
-      () => (showCharacter ? <IconCharacter /> : null),
-      [showCharacter]
-    )
+      t('条目.跳转', {
+        to: 'Mono',
+        from: TITLE_CHARACTER,
+        subjectId
+      })
+    })
 
-    const handleNavigate = useCallback(
-      ({ id, name, nameJP, _image }: Crt) => {
-        navigation.push('Mono', {
-          monoId: `character/${id}`,
-          _name: name,
-          _jp: nameJP,
-          _image,
-          _count: crtCounts[id] || 0,
-          _subjectName: subjectName
-        })
+    const handleSubPress = useStableFn(({ actorId, desc }: Crt) => {
+      navigation.push('Mono', {
+        monoId: `person/${actorId}`,
+        _name: desc
+      })
 
-        t('条目.跳转', {
-          to: 'Mono',
-          from: TITLE_CHARACTER,
-          subjectId
-        })
-      },
-      [navigation, crtCounts, subjectName, subjectId]
-    )
-
-    const handleSubPress = useCallback(
-      ({ actorId, desc }: Crt) => {
-        navigation.push('Mono', {
-          monoId: `person/${actorId}`,
-          _name: desc
-        })
-
-        t('条目.跳转', {
-          to: 'Mono',
-          from: TITLE_CHARACTER,
-          subjectId
-        })
-      },
-      [navigation, subjectId]
-    )
+      t('条目.跳转', {
+        to: 'Mono',
+        from: TITLE_CHARACTER,
+        subjectId
+      })
+    })
 
     return (
       <InView keepMounted style={stl(styles.container, !showCharacter && styles.containerNotShow)}>
