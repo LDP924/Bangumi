@@ -39,6 +39,7 @@ const Item = memo(
     isRectangle = false,
     hideScore,
     highlight = '',
+    highlightSplit,
     y,
     event = EVENT
   }) => {
@@ -59,19 +60,23 @@ const Item = memo(
       return visualLength >= 32 ? 10 : visualLength >= 20 ? 11 : 12
     }, [text])
 
-    return (
-      <Component
-        id='item-collections-grid'
-        data-key={id}
-        style={stl(
+    const inViewStyle = useMemo(() => ({ minWidth: width, minHeight: height }), [width, height])
+
+    const wrapStyle = useMemo(
+      () =>
+        stl(
           {
             width,
             marginBottom: gridStyles.marginLeft + _.xs,
             marginLeft: gridStyles.marginLeft
           },
           style
-        )}
-      >
+        ),
+      [gridStyles.marginLeft, style, width]
+    )
+
+    return (
+      <Component id='item-collections-grid' data-key={id} style={wrapStyle}>
         <Link
           path='Subject'
           getParams={() => ({
@@ -95,13 +100,7 @@ const Item = memo(
           hitSlop={HIT_SLOP}
         >
           {y !== undefined ? (
-            <InView
-              style={{
-                minWidth: width,
-                minHeight: height
-              }}
-              y={y}
-            >
+            <InView style={inViewStyle} y={y}>
               {elCover}
             </InView>
           ) : (
@@ -117,6 +116,7 @@ const Item = memo(
               bold
               align='center'
               value={highlight}
+              split={highlightSplit}
             >
               {text}
             </Highlight>

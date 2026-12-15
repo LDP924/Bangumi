@@ -6,7 +6,8 @@
  *
  * 搜索交互: 类型切换 / 提交 / 历史 / 布局切换
  */
-import { systemStore, usersStore } from '@stores'
+import { Keyboard } from 'react-native'
+import { searchStore, systemStore, usersStore } from '@stores'
 import { debounce, info, loading, t2s, updateVisibleBottom } from '@utils'
 import { t } from '@utils/fetch'
 import { MODEL_SEARCH_CAT, MODEL_SEARCH_LEGACY } from '@constants'
@@ -16,15 +17,12 @@ import { INIT_STATE_DELAY, SEARCH_DELAY, SUBMIT_DELAY } from './ds'
 import type { Navigation, SearchCat, SearchLegacy } from '@types'
 import type { EXCLUDE_STATE } from './ds'
 
-/** 用户是否自行切换过搜索类型 */
-let touched = false
-
 export default class Action extends Fetch {
   /** 处理初始参数 */
   initState = () => {
     this.delay(() => {
       const type = this.params.type || this.params._type
-      if ((!touched && type) || (this.params._from && type)) {
+      if ((!this.state.touched && type) || (this.params._from && type)) {
         this.setState({
           cat: MODEL_SEARCH_CAT.getValue<SearchCat>(type)
         })
@@ -51,7 +49,9 @@ export default class Action extends Fetch {
         cat: nextCat
       })
       this.save()
-      touched = true
+      this.setState({
+        touched: true
+      })
 
       if (this.state.value) this.doSearch()
 
@@ -107,6 +107,9 @@ export default class Action extends Fetch {
       value
     })
 
+    // 已有该关键字的搜索快照, 结果立即展示, 键盘不再需要
+    if (searchStore.search(value, this.state.cat)._loaded) Keyboard.dismiss()
+
     t('搜索.选择历史', {
       value
     })
@@ -136,45 +139,14 @@ export default class Action extends Fetch {
   /** 提交 */
   onSubmit = (navigation?: Navigation) => {
     // 避免用户输入完文字后立马点击搜索前，文字还没有更新到状态里面导致空提示
-    this.delay(async () => {
+    this.delay(() => {
       if (this.isUser) {
-        const { value } = this.state
-        if (!value) {
-          info('请输入完整的用户 ID')
-          return
-        }
-
-        const chineseRegex = /[\u4e00-\u9fa5]/
-        if (chineseRegex.test(value)) {
-          info('请输入用户 ID 而非用户昵称')
-          return
-        }
-
-        const hide = loading('检查用户 ID')
-        const isExist = await usersStore.checkUserExist(value)
-        hide()
-        if (!isExist) {
-          info('该用户 ID 不存在')
-          return
-        }
-
-        navigation.push('Zone', {
-          userId: value
-        })
+        this.submitUser(navigation)
         return
       }
 
       if (this.isCatalog) {
-        const { value } = this.state
-        if (!value) {
-          info('请输入目录关键字')
-          return
-        }
-
-        if (this.params._from === 'Catalog') navigation.popToTop()
-        navigation.push('Catalog', {
-          _keyword: value.trim()
-        })
+        this.submitCatalog(navigation)
         return
       }
 
@@ -184,9 +156,51 @@ export default class Action extends Fetch {
     }, SUBMIT_DELAY)
   }
 
+  /** 提交用户 ID 搜索 */
+  private submitUser = async (navigation?: Navigation) => {
+    const { value } = this.state
+    if (!value) {
+      info('请输入完整的用户 ID')
+      return
+    }
+
+    const chineseRegex = /[\u4e00-\u9fa5]/
+    if (chineseRegex.test(value)) {
+      info('请输入用户 ID 而非用户昵称')
+      return
+    }
+
+    const hide = loading('检查用户 ID')
+    const isExist = await usersStore.checkUserExist(value)
+    hide()
+    if (!isExist) {
+      info('该用户 ID 不存在')
+      return
+    }
+
+    navigation.push('Zone', {
+      userId: value
+    })
+  }
+
+  /** 提交目录搜索 */
+  private submitCatalog = (navigation?: Navigation) => {
+    const { value } = this.state
+    if (!value) {
+      info('请输入目录关键字')
+      return
+    }
+
+    if (this.params._from === 'Catalog') navigation.popToTop()
+    navigation.push('Catalog', {
+      _keyword: value.trim()
+    })
+  }
+
   /** 本地快速搜索索引点击 */
   onAdvance = (text: string, navigation?: Navigation) => {
     this.setState({
+      _value: text,
       value: text,
       focus: false
     })
