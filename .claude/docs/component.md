@@ -22,6 +22,7 @@ component-name/
 - 样式用 `_.memoStyles()` 缓存（theme-aware）
 - 样式合并用 `stl()` 工具函数
 - 组件包裹 `<Component id='...'>` 调试壳
+- 渐变统一使用 `@components` 的 `LinearGradient`，不直接引用 `expo-linear-gradient`：内部自动细分色标，色相差较大时沿色相短路线插值，`hue={false}` 可退回线性插值（实现见 `components/linear-gradient`）；颜色仅支持 hex / rgb / rgba / transparent / black / white，其他写法（如 `hsl()`、其他具名色）原样透传不插值
 
 ## observer 与 memo 的选择
 
@@ -151,6 +152,7 @@ hold-menu/
 
 - 往下传给 `observer` / `memo` 组件的事件回调（`onPress` / `onSelect`）→ `useStableFn`
 - 要作为其它 hook 的依赖；或**回调函数本身**被延后调用、且延后期间数据可能已换成另一条记录（菜单选中后回调、异步完成回调）→ `useCallback`
+- 所在模块有单测时改用子模块导入 `import useStableFn from '@utils/hooks/useStableFn'`：桶文件会连带 reanimated，jest 侧无法转换其 ESM
 
 注意：回调内部自己用 `requestAnimationFrame` / `setTimeout` 包一层不算延后调用（触发时闭包即最新），仍用 `useStableFn`。
 

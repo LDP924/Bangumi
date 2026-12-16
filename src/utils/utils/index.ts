@@ -2,7 +2,7 @@
  * @Author: czy0729
  * @Date: 2021-10-07 06:37:41
  * @Last Modified by: czy0729
- * @Last Modified time: 2026-12-08 23:00:00
+ * @Last Modified time: 2026-12-17 01:50:31
  */
 import { Linking } from 'react-native'
 import * as WebBrowser from 'expo-web-browser'
@@ -28,6 +28,7 @@ export {
   trim
 } from './base'
 export { queue } from './queue'
+export { stl } from './stl'
 export * from '../thirdParty/date'
 export * from './relative-time'
 
@@ -122,52 +123,6 @@ export function runAfter(fn: () => void, postTask: boolean = false) {
   }
 
   requestAnimationFrame(fn)
-}
-
-/** 样式组合缓存节点, 按引用序列逐层复用同一个数组 */
-type StlCacheNode = {
-  next: WeakMap<object, StlCacheNode>
-  value?: unknown[]
-}
-
-const stlCacheRoot: StlCacheNode = { next: new WeakMap() }
-
-/** 按引用序列取组合数组; 数组参数递归缓存, 元素引用不变则复用; 含非对象参数时直接返回新数组 */
-function getStlCombo(styles: unknown[]) {
-  let node = stlCacheRoot
-  const combo: unknown[] = []
-  for (const style of styles) {
-    if (!style || typeof style !== 'object') return styles.slice()
-
-    const key =
-      Array.isArray(style) && style.length && style.every(item => item && typeof item === 'object')
-        ? getStlCombo(style)
-        : style
-    combo.push(key)
-
-    let next = node.next.get(key)
-    if (!next) {
-      next = { next: new WeakMap() }
-      node.next.set(key, next)
-    }
-
-    node = next
-  }
-
-  if (!node.value) node.value = combo
-  return node.value
-}
-
-/**
- * 若有后续样式返回数组否则返回第一参数 (用于防止组件重渲染)
- * 同一组样式引用重复组合时复用同一个数组, 调用方不要修改返回值
- */
-export function stl<T extends readonly unknown[]>(...styles: T): T[number] | T[number][] {
-  const filteredStyles = styles.filter(Boolean) as T[number][]
-  if (filteredStyles.length === 1) return filteredStyles[0]
-  if (!filteredStyles.length) return filteredStyles
-
-  return getStlCombo(filteredStyles) as T[number][]
 }
 
 /** 节流 */
@@ -409,21 +364,23 @@ export async function openSearch(url: string): Promise<boolean> {
 
 /** url 字符串化 */
 export function urlStringify(
-  data?: Record<string, string | number | boolean>,
+  data?: Record<string, string | number | boolean | (string | number | boolean)[]>,
   encode: boolean = true,
   sort: boolean = false
 ): string {
   if (!data) return ''
 
-  if (sort) {
-    return Object.entries(data)
-      .sort((a, b) => asc(a[0], b[0]))
-      .map(([key, value]) => `${key}=${encode ? encodeURIComponent(value) : value}`)
-      .join('&')
-  }
+  const entries = Object.entries(data)
+  if (sort) entries.sort((a, b) => asc(a[0], b[0]))
 
-  return Object.entries(data)
-    .map(([key, value]) => `${key}=${encode ? encodeURIComponent(value) : value}`)
+  return entries
+    .map(([key, value]) => {
+      if (Array.isArray(value)) {
+        return value.map(item => `${key}=${encode ? encodeURIComponent(item) : item}`).join('&')
+      }
+      return `${key}=${encode ? encodeURIComponent(value) : value}`
+    })
+    .filter(Boolean)
     .join('&')
 }
 
