@@ -2,13 +2,12 @@
  * @Author: czy0729
  * @Date: 2024-12-29 11:16:17
  * @Last Modified by: czy0729
- * @Last Modified time: 2026-11-19 22:25:29
+ * @Last Modified time: 2026-12-19 23:49:59
  */
 import { systemStore, tinygrailStore } from '@stores'
 import {
   alert,
   confirm,
-  date,
   feedback,
   formatNumber,
   getFormhash,
@@ -17,30 +16,43 @@ import {
   toFixed,
   urlStringify
 } from '@utils'
-import { t } from '@utils/fetch'
-import { collect, update } from '@utils/kv'
+import { queue, t } from '@utils/fetch'
 import {
   addWorkerLog,
   axiosWithProxy,
-  axiosWithProxyRedirect,
-  parseSetCookieItems,
-  type ProxyAxiosResponse
+  createSupporterSwitch,
+  getProxyStrategy,
+  getRedirectFromBody,
+  getRedirectFromHeaders,
+  hasNativeNoRedirect,
+  nativeNoRedirectRequest,
+  parseOAuthCode,
+  parseSetCookieItems
 } from '@utils/proxy'
 import { axios } from '@utils/thirdParty'
 import {
+  ANDROID,
   API_TINYGRAIL_LOGOUT,
   HOST,
+  IOS,
   M,
   TINYGRAIL_APP_ID,
   TINYGRAIL_URL_OAUTH_REDIRECT
 } from '@constants'
 import i18n from '@constants/i18n'
 import Fetch from './fetch'
-import { ERROR_STR, MAX_ERROR_COUNT } from './ds'
+import { MAX_ERROR_COUNT, TINYGRAIL_SESSION_COOKIE } from './ds'
+
+import type { ProxyAxiosResponse, SetCookieItem } from '@utils/proxy'
+
+const TINYGRAIL_OAUTH_URL = `${HOST}/oauth/authorize?client_id=${TINYGRAIL_APP_ID}&response_type=code&redirect_uri=${TINYGRAIL_URL_OAUTH_REDIRECT}`
 
 export default class Action extends Fetch {
   /** 小圣杯授权表单码 */
   private _formhash = ''
+
+  /** 已授权时从授权页 302 直接拿到的回调地址 */
+  private _oauthRedirect = ''
 
   /** 小圣杯服务器异常次数 */
   private _errorCount = 0
@@ -50,6 +62,12 @@ export default class Action extends Fetch {
 
   /** 本次授权是否已记录会话 cookie 缺失 */
   private _callbackCookieLogged = false
+
+  /** 加载账号资产与用户标识 */
+  loadAccount = async () => {
+    await queue<unknown>([tinygrailStore.fetchAssets, tinygrailStore.fetchHash])
+    if (this.hash) await this.fetchCharaAssets()
+  }
 
   /** 刷新资产数据 */
   refresh = async () => {
@@ -74,9 +92,19 @@ export default class Action extends Fetch {
       loading: true
     })
 
+    const supporter = IOS && !hasNativeNoRedirect() ? createSupporterSwitch() : null
     try {
-      await this.oauth()
-      res = await this.authorize()
+      if (supporter?.apply()) {
+        try {
+          await this.oauth()
+          res = await this.authorize()
+        } finally {
+          supporter.restore()
+        }
+      } else {
+        await this.oauth()
+        res = await this.authorize()
+      }
 
       if (!res) {
         throw new Error('Authorize returned empty or failed')
@@ -108,6 +136,7 @@ export default class Action extends Fetch {
       })
     }
 
+    if (res) await this.loadAccount()
     return res
   }
 
@@ -151,54 +180,6 @@ export default class Action extends Fetch {
       alert(message, '股息预测')
     } catch (error) {
       info('获取股息预测失败')
-    }
-  }
-
-  /** 刮刮乐 */
-  doLottery = async (
-    /** 是否幻想乡 */
-    isBonus2: boolean = false
-  ) => {
-    if (!tinygrailStore.cookie) {
-      info('请先授权')
-      return
-    }
-
-    try {
-      this.setState({
-        loadingBonus: true
-      })
-
-      const { State, Value, Message } = await tinygrailStore.doLottery(isBonus2)
-      this.setState({
-        loadingBonus: false
-      })
-      feedback()
-
-      if (State === 0) {
-        if (isBonus2) {
-          t('小圣杯.幻想乡刮刮乐', {
-            nextPrice: this.nextPrice
-          })
-        } else {
-          t('小圣杯.刮刮乐')
-        }
-
-        this.setState({
-          bonus: Value,
-          isBonus2
-        })
-        this.onShowModal()
-        await this.checkCount()
-        this.pushLotteryLog()
-      } else {
-        info(Message)
-      }
-    } catch (error) {
-      this.setState({
-        loadingBonus: false
-      })
-      info('操作失败，或授权状态已过期')
     }
   }
 
@@ -332,54 +313,106 @@ export default class Action extends Fetch {
     })
   }
 
-  /** 获取授权表单码 */
-  oauth = async () => {
-    const { cookie, userAgent } = this.userCookie
+  /** 获取当前平台的不跟随跳转方式 */
+  private getNoRedirectMode = () => {
+    const strategy = getProxyStrategy()
 
-    const data = await axiosWithProxy<any>(
+    // 节点式 (自建 Worker / 支持者节点): 节点拦截 302 并返回 location
+    if (strategy.enabled && strategy.rewriteHeaders && strategy.host) return 'true'
+
+    // 安卓 OkHttp 拦截器; iOS 原生模块只能直连, 配置普通反代时仍走 XHR 跟随
+    if (ANDROID) return 'native'
+    if (IOS && hasNativeNoRedirect() && !(strategy.enabled && strategy.host)) return 'native'
+
+    return ''
+  }
+
+  /** bgm 授权请求头 */
+  private getOauthHeaders = (extra?: Record<string, string>) => {
+    const { cookie, userAgent } = this.userCookie
+    return {
+      Cookie: `chii_cookietime=2592000; ${cookie}`,
+      'User-Agent': userAgent,
+      ...extra
+    }
+  }
+
+  /** 发送 bgm 授权请求 (仅 bgm 域名走代理) */
+  private sendOauthRequest = async (config: {
+    method: string
+    url: string
+    headers?: Record<string, string>
+    data?: string
+  }): Promise<ProxyAxiosResponse<string>> => {
+    const mode = this.getNoRedirectMode()
+    const headers = {
+      ...config.headers,
+      ...(mode ? { 'x-no-redirect': mode } : {})
+    }
+
+    if (IOS && mode === 'native') {
+      return nativeNoRedirectRequest({ ...config, headers })
+    }
+
+    return axiosWithProxy<ProxyAxiosResponse<string>>(
       axios,
       {
-        method: 'get',
-        url: `${HOST}/oauth/authorize?client_id=${TINYGRAIL_APP_ID}&response_type=code&redirect_uri=${TINYGRAIL_URL_OAUTH_REDIRECT}`,
-        headers: {
-          Cookie: `chii_cookietime=2592000; ${cookie}`,
-          'User-Agent': userAgent
-        }
+        ...config,
+        headers,
+        responseType: 'text',
+        validateStatus: () => true
       },
       true
     )
-    const { request } = data
-    const { _response } = request
-    this._formhash = getFormhash(_response)
+  }
 
-    return data
+  /** 获取授权表单码 (已授权时直接拿到带 code 的回调地址) */
+  oauth = async () => {
+    this._oauthRedirect = ''
+
+    const response = await this.sendOauthRequest({
+      method: 'get',
+      url: TINYGRAIL_OAUTH_URL,
+      headers: this.getOauthHeaders()
+    })
+
+    const redirect = getRedirectFromBody(response.data) || getRedirectFromHeaders(response.headers)
+    if (parseOAuthCode(redirect)) {
+      this._oauthRedirect = redirect
+      return response
+    }
+
+    const html = response.data || ((response.request?._response as string | undefined) ?? '')
+    this._formhash = getFormhash(html)
+    return response
   }
 
   /** 授权 */
   authorize = async () => {
-    const { cookie, userAgent } = this.userCookie
+    const { userAgent } = this.userCookie
+    let response: ProxyAxiosResponse<string> | undefined
+    let redirectUrl = this._oauthRedirect
 
-    const { redirectUrl } = await axiosWithProxyRedirect(
-      axios,
-      {
+    if (!redirectUrl) {
+      response = await this.sendOauthRequest({
         method: 'post',
-        maxRedirects: 0,
-        validateStatus: null,
-        url: `${HOST}/oauth/authorize?client_id=${TINYGRAIL_APP_ID}&response_type=code&redirect_uri=${TINYGRAIL_URL_OAUTH_REDIRECT}${ERROR_STR}`,
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          Cookie: `chii_cookietime=2592000; ${cookie}`,
-          'User-Agent': userAgent
-        },
+        url: TINYGRAIL_OAUTH_URL,
+        headers: this.getOauthHeaders({
+          'Content-Type': 'application/x-www-form-urlencoded'
+        }),
         data: urlStringify({
           formhash: this._formhash,
           redirect_uri: '',
           client_id: TINYGRAIL_APP_ID,
           submit: '授权'
         })
-      },
-      true
-    )
+      })
+      redirectUrl =
+        getRedirectFromBody(response.data) ||
+        getRedirectFromHeaders(response.headers) ||
+        response?.request?.responseURL ||
+        ''
+    }
 
     // tinygrail 服务器那边获取 access_token 也会失败, 需要重试
     if (!redirectUrl?.includes('code=')) {
@@ -391,24 +424,20 @@ export default class Action extends Fetch {
       return false
     }
 
-    // 节点把 302 拦成 200, 需主动访问 callback 才能换取小圣杯会话 cookie
-    const callbackResponse = await axiosWithProxy<ProxyAxiosResponse>(axios, {
-      method: 'get',
-      url: redirectUrl,
-      validateStatus: () => true,
-      headers: {
-        'User-Agent': userAgent
-      }
-    })
+    let callbackResponse: ProxyAxiosResponse | undefined = response
+    let sessionCookies = isCallbackVisited(response) ? getSessionCookies(response) : []
+    if (!sessionCookies.length) {
+      callbackResponse = await this.requestCallback(redirectUrl, userAgent)
+      sessionCookies = getSessionCookies(callbackResponse)
+    }
 
-    const setCookieItems = parseSetCookieItems(callbackResponse.headers)
-    if (!setCookieItems.length) {
+    if (!sessionCookies.length) {
       if (!this._callbackCookieLogged) {
         this._callbackCookieLogged = true
         addWorkerLog(
           'warn',
-          `callback 未下发会话 cookie (status=${callbackResponse.status}, headers=${Object.keys(
-            callbackResponse.headers || {}
+          `callback 未下发会话 cookie (status=${callbackResponse?.status}, headers=${Object.keys(
+            callbackResponse?.headers || {}
           ).join(',')})`,
           'host'
         )
@@ -416,11 +445,34 @@ export default class Action extends Fetch {
       return false
     }
 
+    this._oauthRedirect = ''
     tinygrailStore.updateCookie(
-      setCookieItems.map(({ key, value }) => `${key}=${value}`).join('; ')
+      sessionCookies.map(({ key, value }) => `${key}=${value}`).join('; ')
     )
     feedback()
     return true
+  }
+
+  /** 请求小圣杯 callback (tinygrail 直连, 原生端同步回收 Set-Cookie) */
+  private requestCallback = async (url: string, userAgent: string): Promise<ProxyAxiosResponse> => {
+    const headers: Record<string, string> = {
+      'User-Agent': userAgent
+    }
+
+    if (IOS && hasNativeNoRedirect()) {
+      return nativeNoRedirectRequest({ url, method: 'get', headers })
+    }
+
+    // 安卓 OkHttp 拦截 x-no-redirect: native, 将 Set-Cookie 汇总到 x-set-cookie
+    if (ANDROID) headers['x-no-redirect'] = 'native'
+
+    return axios({
+      method: 'get',
+      url,
+      responseType: 'text',
+      validateStatus: () => true,
+      headers
+    } as never)
   }
 
   /** 资产金额 UI 变动 */
@@ -445,78 +497,44 @@ export default class Action extends Fetch {
     })
   }
 
-  /** 显示刮奖弹窗 */
-  onShowModal = () => {
-    this.setState({
-      visible: true
-    })
-  }
-
-  /** 收起刮奖弹窗 */
-  onCloseModal = () => {
-    this.setState({
-      visible: false
-    })
-
-    setTimeout(() => {
-      this.setState({
-        bonus: []
-      })
-    }, 400)
-  }
-
-  /** 检测今天刮刮乐刮了多少次 */
-  checkCount = async () => {
-    if (!tinygrailStore.cookie) return
-
-    const { State, Value } = await tinygrailStore.doCheckDaily()
-    if (State === 0) {
-      this.setState({
-        count: Value
-      })
-    }
-  }
-
-  /** 参加每日刮刮乐排行榜 */
-  pushLotteryLog = async () => {
-    if (!tinygrailStore.cookie) return false
-
-    try {
-      const { bonus } = this.state
-      const { username, nickname, avatar } = this.userInfo
-
-      const now = getTimestamp()
-      const userId = `tinygrail_lottery_${date('ymd', now)}`
-      const detailId = `${userId}_${username}_${date('His', now)}`
-      await update(detailId, {
-        price: this.currentPrice,
-        total: bonus.reduce((total, item) => total + item.Amount * item.CurrentPrice, 0),
-        list: bonus.map(item => [
-          item.Id,
-          item.Cover,
-          item.Name,
-          item.Level,
-          item.CurrentPrice,
-          item.Amount
-        ]),
-        user: {
-          username,
-          nickname,
-          avatar: avatar?.large || ''
-        }
-      })
-      await collect(userId, detailId, true)
-
-      return true
-    } catch {}
-
-    return false
-  }
-
   /** 显示 / 收起星之力侧窗 */
   onToggleLogs = () => {
     this.setState({
       show: !this.state.show
     })
   }
+}
+
+/** 从 callback 响应中取出小圣杯会话 cookie */
+function getSessionCookies(response: ProxyAxiosResponse | undefined): SetCookieItem[] {
+  return parseSetCookieItems(response?.headers).filter(
+    ({ key }) => key === TINYGRAIL_SESSION_COOKIE
+  )
+}
+
+/** 是否为小圣杯 callback 地址 (精确匹配 origin + pathname, 排除 authorize 的 redirect_uri 查询参数) */
+function isTinygrailCallbackUrl(url?: string) {
+  if (!url) return false
+
+  const match = url.match(/^(https?:\/\/[^/?#]+)([^?#]*)/i)
+  if (!match) return false
+
+  return (
+    `${match[1].toLowerCase()}${(match[2] || '/').toLowerCase()}` ===
+    TINYGRAIL_URL_OAUTH_REDIRECT.toLowerCase()
+  )
+}
+
+/** callback 是否已被 XHR 跟随访问过 (非拦截模式下 302 会自动跳到 callback) */
+function isCallbackVisited(response: ProxyAxiosResponse | undefined) {
+  if (isTinygrailCallbackUrl(response?.request?.responseURL)) return true
+
+  const data = response?.data
+  if (typeof data === 'string' && data.includes('State')) {
+    try {
+      return Object.prototype.hasOwnProperty.call(JSON.parse(data), 'State')
+    } catch {}
+  }
+
+  return !!data && typeof data === 'object' && 'State' in data
 }

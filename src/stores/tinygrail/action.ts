@@ -2,7 +2,7 @@
  * @Author: czy0729
  * @Date: 2023-04-26 14:40:48
  * @Last Modified by: czy0729
- * @Last Modified time: 2026-09-22 06:42:16
+ * @Last Modified time: 2026-12-20 20:00:00
  */
 import { toJS } from 'mobx'
 import {
@@ -29,27 +29,98 @@ import {
   API_TINYGRAIL_CANCEL_ASK,
   API_TINYGRAIL_CANCEL_BID,
   API_TINYGRAIL_CHARA_STAR,
-  API_TINYGRAIL_DAILY_COUNT,
+  API_TINYGRAIL_DUEL_ACTION,
+  API_TINYGRAIL_DUEL_CLAIM,
+  API_TINYGRAIL_DUEL_HISTORY,
+  API_TINYGRAIL_DUEL_LOBBY,
+  API_TINYGRAIL_DUEL_PREVIEW,
+  API_TINYGRAIL_DUEL_RANKING,
+  API_TINYGRAIL_DUEL_START,
   API_TINYGRAIL_INIT,
   API_TINYGRAIL_JOIN,
   API_TINYGRAIL_LINK,
   API_TINYGRAIL_MAGIC,
   API_TINYGRAIL_OSS_SIGNATURE,
+  API_TINYGRAIL_REFINE_V2,
   API_TINYGRAIL_SACRIFICE,
-  API_TINYGRAIL_SCRATCH,
-  API_TINYGRAIL_SCRATCH2,
   API_TINYGRAIL_SEARCH,
   API_TINYGRAIL_SEND_RED_PACKET,
   SDK
 } from '@constants'
 import systemStore from '../system'
 import Fetch from './fetch'
+import { isRefinePanel, parseRefineJSON } from './utils'
 import { TEXT_TINYGRAIL_WARNING } from './ds'
 
 import type { ApiTinygrailMagic } from '@constants/api/types'
 import type { Id, MonoId, UserId } from '@types'
+import type {
+  RefineHistoryRow,
+  RefinePanel,
+  RefinePayload,
+  RefineRequest,
+  RefineRequestError,
+  RefineResponse
+} from './types'
+
+const DUEL_READ_TIMEOUT = 15000
+const DUEL_WRITE_TIMEOUT = 40000
 
 export default class Action extends Fetch {
+  fetchRefineV2 = (monoId: Id, before: RefineHistoryRow['Id'] = 0) =>
+    this.requestRefineV2(API_TINYGRAIL_REFINE_V2(monoId, before))
+
+  doRefineV2 = (monoId: Id, body: RefineRequest) =>
+    this.requestRefineV2(API_TINYGRAIL_REFINE_V2(monoId), body)
+
+  private refineError = (message: string, needsRefresh: boolean) => {
+    const error = new Error(message) as RefineRequestError
+    error.needsRefresh = needsRefresh
+    return error
+  }
+
+  private parseRefinePayload = (response?: RefineResponse): RefinePayload | undefined => {
+    const raw =
+      typeof response?.data === 'string'
+        ? response.data
+        : typeof response?.request?._response === 'string'
+        ? response.request._response
+        : typeof response?.request?.responseText === 'string'
+        ? response.request.responseText
+        : ''
+    if (raw) {
+      try {
+        const payload = parseRefineJSON(raw)
+        if (payload && typeof payload === 'object') return payload as RefinePayload
+      } catch {}
+      return undefined
+    }
+    return response?.data && typeof response.data === 'object' ? response.data : undefined
+  }
+
+  private requestRefineV2 = async (url: string, body?: RefineRequest): Promise<RefinePanel> => {
+    const response = (await this.fetch(
+      url,
+      !!body,
+      body,
+      false,
+      body ? { 'Content-Type': 'application/json' } : { 'Cache-Control': 'no-cache, no-store' },
+      body ? 20000 : undefined,
+      'text'
+    )) as RefineResponse | undefined
+    const payload = this.parseRefinePayload(response)
+    if (!payload) {
+      throw this.refineError(body ? '未能确认结算结果' : '无法读取精炼记录', true)
+    }
+    if (payload.State !== 0) {
+      throw this.refineError(payload.Message || (body ? '精炼失败' : '无法读取精炼记录'), false)
+    }
+    if (!isRefinePanel(payload.Value)) {
+      throw this.refineError('精炼面板数据不完整', true)
+    }
+    return payload.Value
+  }
+
   updateCookie = (cookie: string) => {
     this.setState({
       cookie
@@ -328,19 +399,155 @@ export default class Action extends Fetch {
     return data
   }
 
-  /** 刮刮乐 */
-  doLottery = async (isBonus2 = false) => {
-    const { data } = await this.fetch(
-      isBonus2 ? API_TINYGRAIL_SCRATCH2() : API_TINYGRAIL_SCRATCH(),
-      true
+  /** 圣殿对战大厅 */
+  fetchDuelLobby = async () => {
+    const res = await this.fetch(
+      API_TINYGRAIL_DUEL_LOBBY(),
+      false,
+      undefined,
+      false,
+      {},
+      DUEL_READ_TIMEOUT
     )
-    return data
+    return res?.data
   }
 
-  /** 检测今天刮刮乐刮了多少次 */
-  doCheckDaily = async () => {
-    const { data } = await this.fetch(API_TINYGRAIL_DAILY_COUNT())
-    return data
+  /** 圣殿对战开始 */
+  doDuelStart = async ({
+    hero,
+    auto,
+    units,
+    revision,
+    requestId,
+    owner
+  }: {
+    hero: number
+    auto: boolean
+    units: number
+    revision: number
+    requestId: string
+    owner: number
+  }) => {
+    const res = await this.fetch(
+      API_TINYGRAIL_DUEL_START(),
+      true,
+      { hero, auto, units, revision, requestId, owner },
+      false,
+      {},
+      DUEL_WRITE_TIMEOUT
+    )
+    return res?.data
+  }
+
+  /** 圣殿对战出牌 */
+  doDuelAction = async ({
+    auto,
+    boost,
+    change,
+    revision,
+    requestId,
+    owner
+  }: {
+    auto: boolean
+    boost: boolean
+    change: boolean
+    revision: number
+    requestId: string
+    owner: number
+  }) => {
+    const res = await this.fetch(
+      API_TINYGRAIL_DUEL_ACTION(),
+      true,
+      { auto, boost, change, revision, requestId, owner },
+      false,
+      {},
+      DUEL_WRITE_TIMEOUT
+    )
+    return res?.data
+  }
+
+  /** 圣殿对战领奖预览 */
+  doDuelPreview = async ({
+    keep,
+    revision,
+    requestId,
+    owner
+  }: {
+    keep: number[]
+    revision: number
+    requestId: string
+    owner: number
+  }) => {
+    const res = await this.fetch(
+      API_TINYGRAIL_DUEL_PREVIEW(),
+      true,
+      { keep, revision, requestId, owner },
+      false,
+      {},
+      DUEL_WRITE_TIMEOUT
+    )
+    return res?.data
+  }
+
+  /** 圣殿对战领奖 */
+  doDuelClaim = async ({
+    keep,
+    quote,
+    revision,
+    requestId,
+    owner
+  }: {
+    keep: number[]
+    quote: string
+    revision: number
+    requestId: string
+    owner: number
+  }) => {
+    const res = await this.fetch(
+      API_TINYGRAIL_DUEL_CLAIM(),
+      true,
+      { keep, quote, revision, requestId, owner },
+      false,
+      {},
+      DUEL_WRITE_TIMEOUT
+    )
+    return res?.data
+  }
+
+  /** 圣殿对战全服胜率榜 */
+  fetchDuelRanking = async ({
+    days = 7,
+    players = false,
+    page = 0,
+    mode = ''
+  }: {
+    days?: number
+    players?: boolean
+    page?: number
+    mode?: string
+  } = {}) => {
+    const res = await this.fetch(
+      API_TINYGRAIL_DUEL_RANKING(days, players, page, mode),
+      false,
+      undefined,
+      false,
+      {},
+      DUEL_READ_TIMEOUT
+    )
+    return res?.data
+  }
+
+  /** 圣殿对战账号对局记录 */
+  fetchDuelHistory = async () => {
+    const res = await this.fetch(
+      API_TINYGRAIL_DUEL_HISTORY(),
+      false,
+      undefined,
+      false,
+      {},
+      DUEL_READ_TIMEOUT
+    )
+    return res?.data
   }
 
   /** 每周分红 */
