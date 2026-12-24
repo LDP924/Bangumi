@@ -2,42 +2,65 @@
  * @Author: czy0729
  * @Date: 2019-09-15 10:54:09
  * @Last Modified by: czy0729
- * @Last Modified time: 2026-04-20 17:56:56
+ * @Last Modified time: 2026-12-23 11:35:00
  */
+import { View } from 'react-native'
 import { observer } from 'mobx-react'
-import { Flex, Iconfont, Text, Touchable } from '@components'
-import { _ } from '@stores'
-import { stl } from '@utils'
+import { Iconfont, Text, Touchable } from '@components'
 import { t } from '@utils/fetch'
 import { useNavigation } from '@utils/hooks'
+import { GrailCountBadge } from '@tinygrail/ui'
 import { memoStyles } from './styles'
 
 import type { Props } from './types'
 
-function MenuItem({ style, index, iconStyle, pathname, config, title, icon }: Props) {
+function MenuItem(props: Props) {
+  const { pathname, title } = props
   const navigation = useNavigation()
-
   const styles = memoStyles()
-  const num = _.portrait(2, 4)
+  const config = props.kind === 'trade' ? props.config : undefined
+
+  function onPress() {
+    navigation.push(pathname as any, config)
+    t('小圣杯.跳转', { to: pathname, ...config })
+  }
+
+  if (props.kind === 'trade') {
+    const type = config?.type
+    return (
+      <Touchable
+        style={type ? styles.trade : styles.holding}
+        onPress={onPress}
+        accessibilityRole='button'
+      >
+        <Text type='tinygrailPlain' size={type ? 13 : 14} lineHeight={18} bold={!type}>
+          {title}
+        </Text>
+        {!!type && <GrailCountBadge tone={type} count={props.count ?? 0} />}
+      </Touchable>
+    )
+  }
 
   return (
     <Touchable
-      style={stl(styles.container, index % num === 0 && styles.left)}
-      onPress={() => {
-        navigation.push(pathname as any, config)
-
-        t('小圣杯.跳转', {
-          to: pathname,
-          ...config
-        })
-      }}
+      style={styles.discover}
+      onPress={onPress}
+      accessibilityRole='button'
+      accessibilityLabel={title}
     >
-      <Flex style={stl(styles.block, style)}>
-        <Text type='tinygrailPlain' size={18} bold>
-          {title}
-        </Text>
-        <Iconfont style={stl(styles.icon, iconStyle)} name={icon} size={46} />
-      </Flex>
+      <View style={styles.watermark} pointerEvents='none' accessible={false}>
+        <Iconfont style={styles.watermarkIcon} name={props.icon} size={40} />
+      </View>
+      <Text
+        type='tinygrailPlain'
+        size={14}
+        lineHeight={18}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        bold
+      >
+        {title}
+      </Text>
     </Touchable>
   )
 }

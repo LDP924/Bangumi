@@ -1,19 +1,20 @@
 /*
  * @Author: czy0729
- * @Date: 2024-03-08 15:31:53
- * @Last Modified by:   czy0729
- * @Last Modified time: 2024-03-08 15:31:53
+ * @Date: 2026-12-20 23:00:00
+ * @Last Modified by: czy0729
+ * @Last Modified time: 2026-12-22 07:47:51
+ *
+ * 固定资产页头样式
  */
 import { _ } from '@stores'
+import { flexStyle } from '@components'
+import { CONTROL, SPACE } from '@tinygrail/ui'
 
 export const memoStyles = _.memoStyles(() => ({
-  info: {
-    paddingTop: _.md,
-    paddingLeft: _.wind,
-    paddingRight: _.wind - _.sm
+  bar: {
+    ...flexStyle({ justify: 'between', wrap: 'wrap' }),
+    gap: SPACE.row,
+    minHeight: CONTROL.chip
   },
-  touch: {
-    paddingVertical: 4,
-    paddingHorizontal: 8
-  }
+  actions: { ...flexStyle(), gap: SPACE.row }
 }))

@@ -2,7 +2,7 @@
  * @Author: czy0729
  * @Date: 2022-05-24 16:25:34
  * @Last Modified by: czy0729
- * @Last Modified time: 2026-03-09 23:30:33
+ * @Last Modified time: 2026-12-22 07:47:51
  */
 import type { ColorRaw } from './types'
 
@@ -242,6 +242,11 @@ export const colorTinygrailContainer = 'rgb(255, 255, 255)'
 /** 容器 Hex (小圣杯) */
 export const colorTinygrailContainerHex = '#ffffff'
 
+/** 容器 (小圣杯, RGB) */
+export const colorTinygrailContainerRaw = colorTinygrailContainer.match(
+  regColor
+) as ColorRaw<typeof colorTinygrailContainer>
+
 /** 边框 (小圣杯) */
 export const colorTinygrailBorder = colorBorder
 
@@ -255,22 +260,22 @@ export const colorTinygrailText = 'rgb(128, 128, 128)'
 export const colorTinygrailActive = 'rgb(247, 242, 232)'
 
 /** 买入 (dark) */
-export const _colorBid = 'rgb(0, 173, 146)'
+export const _colorBid = 'rgb(127, 204, 183)'
 
 /** 买入深度 (dark) */
-export const _colorDepthBid = 'rgb(15, 61, 67)'
+export const _colorDepthBid = 'rgb(29, 55, 61)'
 
 /** 卖出 (dark) */
-export const _colorAsk = 'rgb(209, 77, 100)'
+export const _colorAsk = colorAsk
 
-/** 卖出深度 (dark) */
-export const _colorDepthAsk = 'rgb(39, 36, 52)'
+/** 卖出深度 (dark)：10% 卖出色预混夜间容器底，盘口重叠处不累积透明度 */
+export const _colorDepthAsk = 'rgb(39, 37, 57)'
 
 /** 白 (dark) */
 export const _colorTinygrailPlain = 'rgba(255, 255, 255, 0.8)'
 
 /** 蓝 (dark) */
-export const _colorTinygrailPrimary = 'rgb(9, 153, 223)'
+export const _colorTinygrailPrimary = 'rgb(100, 190, 245)'
 
 /** 背景 (dark) */
 export const _colorTinygrailBg = 'rgb(14, 25, 36)'
@@ -281,14 +286,19 @@ export const _colorTinygrailContainer = 'rgb(20, 30, 50)'
 /** 容器 Hex (dark) */
 export const _colorTinygrailContainerHex = '#141e32'
 
+/** 容器 (小圣杯, RGB, dark) */
+export const _colorTinygrailContainerRaw = _colorTinygrailContainer.match(
+  regColor
+) as ColorRaw<typeof _colorTinygrailContainer>
+
 /** 边框 (dark) */
 export const _colorTinygrailBorder = 'rgb(29, 42, 61)'
 
 /** 图标 (dark) */
-export const _colorTinygrailIcon = 'rgb(62, 84, 108)'
+export const _colorTinygrailIcon = 'rgb(126, 145, 164)'
 
 /** 文字 (dark) */
-export const _colorTinygrailText = 'rgb(99, 117, 144)'
+export const _colorTinygrailText = 'rgb(170, 184, 198)'
 
 /** 激活 (dark) */
 export const _colorTinygrailActive = 'rgb(39, 40, 46)'

@@ -2,65 +2,50 @@
  * @Author: czy0729
  * @Date: 2024-03-08 05:50:00
  * @Last Modified by: czy0729
- * @Last Modified time: 2026-01-14 09:23:36
+ * @Last Modified time: 2026-12-22 07:47:51
+ *
+ * 固定资产摘要与圣殿筛选
  */
+import { View } from 'react-native'
 import { observer } from 'mobx-react'
-import { Flex, Iconfont, Text } from '@components'
-import { IconTouchable, Popover } from '@_'
-import { _, useStore } from '@stores'
+import { useStore } from '@stores'
 import { HTML_SINGLE_DOC } from '@constants'
+import { GrailChip, GrailSort, ICON } from '@tinygrail/ui'
 import { TEMPLES_SORT_DS } from '../../../ds'
-import Refine from '../refine'
 import { memoStyles } from './styles'
 
 import type { Ctx } from '../../../types'
 
 function Head() {
   const { $, navigation } = useStore<Ctx>()
-
   const styles = memoStyles()
-  const { showTemples, templesSort } = $.state
-
+  const { unique, templesSort } = $.state
   return (
-    <Flex style={styles.info}>
-      <Flex.Item>
-        <Flex>
-          <Text type='tinygrailPlain' lineHeight={16}>
-            固定资产
-          </Text>
-          <Text style={_.ml.xs} type='warning' size={16}>
-            {$.charaTemple.list.length || '-'}
-          </Text>
-          <Text style={_.ml.xs} type='tinygrailText' size={11}>
-            / 圣殿股息
-          </Text>
-          <Refine rate={$.rate} rank={$.rank} stars={$.stars} level={$.level} />
-        </Flex>
-      </Flex.Item>
-      <IconTouchable
-        name='md-info-outline'
-        color={_.colorTinygrailText}
-        size={18}
-        onPress={() => {
-          navigation.push('WebBrowser', {
-            url: HTML_SINGLE_DOC('acauisbz0gn28vpg'),
-            title: '设置角色塔图'
-          })
-        }}
+    <View style={styles.bar}>
+      <GrailChip
+        title={unique ? '已去重' : '去重'}
+        icon={unique ? 'md-check' : 'md-radio-button-off'}
+        active={unique}
+        onPress={$.toggleUnique}
+        accessibilityRole='switch'
+        accessibilityLabel='隐藏重复封面'
+        accessibilityState={{ checked: unique }}
       />
-      {showTemples && (
-        <Popover data={TEMPLES_SORT_DS} onSelect={$.selectTemplesSort}>
-          <Flex style={styles.touch}>
-            <Iconfont name='md-sort' color={_.colorTinygrailText} size={19} />
-            {templesSort !== '默认' && (
-              <Text style={_.ml.xs} type='tinygrailText' size={11} bold>
-                {templesSort}
-              </Text>
-            )}
-          </Flex>
-        </Popover>
-      )}
-    </Flex>
+      <View style={styles.actions}>
+        <GrailSort data={TEMPLES_SORT_DS} value={templesSort} onSelect={$.selectTemplesSort} />
+        <GrailChip
+          title='设置塔图'
+          suffixIcon='md-info-outline'
+          suffixIconSize={ICON.xs}
+          onPress={() => {
+            navigation.push('WebBrowser', {
+              url: HTML_SINGLE_DOC('acauisbz0gn28vpg'),
+              title: '设置角色塔图'
+            })
+          }}
+        />
+      </View>
+    </View>
   )
 }
 

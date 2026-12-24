@@ -14,7 +14,27 @@ import { styles } from './styles'
 
 import type { Ctx } from '../../types'
 
-function Item({ id, size, icon, name, rank, stars, starForces, hover, isDisabled }) {
+function Item({
+  id,
+  size,
+  icon,
+  name,
+  rank,
+  stars,
+  starForces,
+  hover,
+  isDisabled
+}: {
+  id: number
+  size: string
+  icon?: string
+  name?: string
+  rank?: number
+  stars?: number
+  starForces?: number
+  hover?: boolean
+  isDisabled?: boolean
+}) {
   const { $, navigation } = useStore<Ctx>()
 
   return (
@@ -47,9 +67,10 @@ function Item({ id, size, icon, name, rank, stars, starForces, hover, isDisabled
             <Text type='__plain__' size={12} bold align='center'>
               第{rank}位
             </Text>
-            <Text align='center' numberOfLines={1}>
-              <Stars value={stars} />
-            </Text>
+            <Stars
+              value={Number(stars)}
+              maxWidth={_.window.width * (size === 'lg' ? 0.25 : 0.2) - _.sm * 2}
+            />
             <Text style={_.mt.xxs} type='__plain__' size={10} bold align='center' numberOfLines={2}>
               {name}
             </Text>

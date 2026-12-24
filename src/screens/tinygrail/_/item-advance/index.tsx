@@ -6,16 +6,29 @@
  */
 import { View } from 'react-native'
 import { observer } from 'mobx-react'
-import { Avatar, Flex, Text, Touchable } from '@components'
+import { Flex, Text, Touchable } from '@components'
 import { _ } from '@stores'
 import { toFixed } from '@utils'
-import { tinygrailOSS } from '@utils/app'
 import { t } from '@utils/fetch'
 import { useNavigation } from '@utils/hooks'
 import { EVENT } from '@constants'
 import Rank from '@tinygrail/_/rank'
+import { GrailAvatar } from '@tinygrail/ui'
 import { calculateRate } from '@tinygrail/_/utils'
 import { memoStyles } from './styles'
+
+import type { EventType, TinygrailItem } from '@types'
+
+type Props = Omit<Partial<TinygrailItem>, 'assets'> & {
+  assets?: number | { state?: number; sacrifices?: number }
+  event?: EventType
+  index?: number
+  firstAsks?: number
+  firstBids?: number
+  firstAmount?: number
+  mark?: string | number
+  isAuctioning?: boolean
+}
 
 function Item({
   event = EVENT,
@@ -36,22 +49,21 @@ function Item({
   stars,
   mark,
   isAuctioning
-}) {
+}: Props) {
   const navigation = useNavigation()
 
   const styles = memoStyles()
   const { id: eventId, data: eventData } = event
+  const assetsDetail = typeof assets === 'object' ? assets : undefined
   const isAuction = !firstBids && !firstAsks
   const isBids = !!firstBids
 
   return (
     <Flex style={styles.container} align='start'>
       <View style={_.mt.md}>
-        <Avatar
-          src={tinygrailOSS(icon)}
+        <GrailAvatar
+          icon={icon}
           name={name}
-          borderColor='transparent'
-          skeletonType='tinygrail'
           onPress={() => {
             t(eventId, {
               to: 'Mono',
@@ -113,7 +125,7 @@ function Item({
                         x{bonus}
                       </Text>
                     )}
-                    {parseInt(level) > 1 && (
+                    {Number(level) > 1 && (
                       <Text type='ask' size={12} lineHeight={15}>
                         {' '}
                         lv{level}
@@ -137,7 +149,7 @@ function Item({
                 )}
                 {assets && (
                   <Text type='bid' size={12}>
-                    {assets.state || '-'} ({assets.sacrifices || '-'})
+                    {assetsDetail?.state || '-'} ({assetsDetail?.sacrifices || '-'})
                   </Text>
                 )}
                 {assets && ' / '}

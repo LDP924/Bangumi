@@ -5,7 +5,7 @@
  * @Last Modified time: 2026-09-21 06:08:05
  */
 import { ToastAndroid } from 'react-native'
-import { _, tinygrailStore } from '@stores'
+import { tinygrailStore } from '@stores'
 import {
   decimal,
   desc,
@@ -19,35 +19,7 @@ import {
 } from '@utils'
 import { IOS } from '@constants'
 
-import type { ColorValue, ListArray } from '@types'
-
 export { decimal }
-
-/** 等级背景颜色 */
-export function getLevelBackground(level: number): ColorValue {
-  switch (level) {
-    case 0:
-      return '#aaa'
-
-    case 1:
-      return _.colorBid
-
-    case 2:
-      return _.colorPrimary
-
-    case 3:
-      return '#ffdc51'
-
-    case 4:
-      return _.colorWarning
-
-    case 5:
-      return _.colorMain
-
-    default:
-      return _.colorAsk
-  }
-}
 
 /** 计算角色当前股息比率 */
 export function calculateRatio(rank = 0) {
@@ -321,9 +293,9 @@ export const throttleInfo = throttle(_info, IOS ? 400 : ToastAndroid.SHORT) as (
 ) => void
 
 /** 列表排序 */
-export function sortList<T>(sort: string, direction: '' | 'up' | 'down', list: ListArray<T>): T[] {
+export function sortList<T>(sort: string, direction: '' | 'up' | 'down', list: readonly T[]): T[] {
   const base = direction === 'down' ? 1 : -1
-  const sortedList = list.slice()
+  const sortedList = [...list]
 
   if (sort === SORT_SSD.value) {
     return sortedList
@@ -447,12 +419,12 @@ export function sortList<T>(sort: string, direction: '' | 'up' | 'down', list: L
 
   if (sortHandlers[sort]) return sortedList.sort(sortHandlers[sort])
 
-  return sortedList as T[]
+  return sortedList
 }
 
 /** 等级筛选列表 */
-export function levelList<T>(level: string | number, list: ListArray<T>): T[] {
-  if (level === undefined) return list as T[]
+export function levelList<T>(level: string | number, list: readonly T[]): T[] {
+  if (level === undefined) return [...list]
 
   return list.filter(item => ((item as any)?.cLevel || (item as any)?.level) == level)
 }

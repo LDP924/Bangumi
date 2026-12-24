@@ -6,15 +6,14 @@
  */
 import { computed } from 'mobx'
 import { subjectStore, systemStore, tinygrailStore } from '@stores'
-import { asc, formatNumber, toFixed } from '@utils'
+import { asc, toFixed } from '@utils'
 import { logger } from '@utils/dev'
 import { HOST } from '@constants'
 import { calculateRate, decimal } from '@tinygrail/_/utils'
 import State from './state'
 import { NAMESPACE } from './ds'
 
-import type { TinygrailTopWeekItem } from '@stores/tinygrail/types'
-import type { MonoId } from '@types'
+import type { MonoId, TinygrailTopWeekItem } from '@types'
 
 export default class Computed extends State {
   /** 开发调试 */
@@ -204,7 +203,7 @@ export default class Computed extends State {
     const current = {
       left: 0,
       rank,
-      text: formatNumber(starForces, 0),
+      text: decimal(starForces),
       distance: 0,
       rate: toFixed(currentRate, 1),
       totalRate: (state + assets) * currentRate

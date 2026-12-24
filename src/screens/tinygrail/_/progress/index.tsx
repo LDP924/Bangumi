@@ -2,79 +2,94 @@
  * @Author: czy0729
  * @Date: 2024-03-03 07:03:57
  * @Last Modified by: czy0729
- * @Last Modified time: 2026-01-15 12:57:46
+ * @Last Modified time: 2026-12-22 07:47:51
  */
 import { View } from 'react-native'
+import Svg, { Path } from 'react-native-svg'
 import { observer } from 'mobx-react'
-import { Flex, Text } from '@components'
-import { _ } from '@stores'
-import { formatNumber, stl } from '@utils'
+import { Text } from '@components'
+import { stl } from '@utils'
+import { MARK } from './ds'
+import { getProgressState } from './utils'
 import { memoStyles } from './styles'
 
-import type { ColorValue } from '@types'
 import type { Props } from './types'
 
-function Progress({ style, size = 'md', assets, sacrifices, refine = 0, star }: Props) {
+function Progress({
+  style,
+  size = 'md',
+  assets,
+  sacrifices,
+  refine = 0,
+  star,
+  onHero,
+  action
+}: Props) {
   const styles = memoStyles()
-
-  let barColor: ColorValue = _.colorSuccess
-  let percent = 1
-  if (assets === 0) {
-    percent = 0.04
-    barColor = _.colorDanger
-  } else if (assets && sacrifices) {
-    percent = Math.max(Math.min(assets / sacrifices, 1), 0.06)
-    if (sacrifices < 500) {
-      barColor = _.colorDisabled
-    } else if (assets > sacrifices || (refine >= 10 && assets + refine >= sacrifices)) {
-      barColor = _.colorPrimary
-    } else if (assets >= sacrifices) {
-      barColor = _.colorSuccess
-    } else if (assets < 250) {
-      barColor = _.colorDisabled
-    } else if (percent <= 0.3) {
-      barColor = _.colorDanger
-    } else if (percent <= 0.5) {
-      barColor = _.colorWarning
-    }
-  }
-
-  let text = `${star ? '★ ' : ''}${formatNumber(assets, 0)}`
-  if (size === 'md' || assets !== sacrifices) text += ` / ${formatNumber(sacrifices, 0)}`
-
-  let textSize = 12
-  if (size === 'sm') {
-    textSize = 9
-  } else if (size === 'xs') {
-    textSize = 8
-  }
-
+  const { state, percent, compact, text, textSize, height, shattered, cracked } = getProgressState({
+    size,
+    assets,
+    sacrifices,
+    refine
+  })
+  const color = styles[state].backgroundColor
+  const facet = { fill: styles.facet.color, fillOpacity: styles.facet.opacity }
+  const half = height / 2
+  let crack = shattered || cracked ? MARK.crack : ''
+  if (shattered) crack += MARK.split
+  if (state === 'danger') crack += MARK.extension
   return (
-    <View style={stl(styles.progress, size === 'xs' && styles.progressXs, style)}>
-      <View
-        style={[
-          styles.bar,
-          size === 'xs' && styles.barXs,
-          {
-            width: `${percent * 100}%`,
-            backgroundColor: barColor
-          }
-        ]}
-      />
-      <Flex style={styles.textWrap} justify='center'>
+    <View style={stl(styles.progress, compact && styles.progressXs, style)}>
+      <View style={styles.head}>
+        {!!action && <View style={styles.actionPad} />}
         <Text
-          style={styles.text}
-          type='__plain__'
+          style={stl(styles.text, onHero && styles.heroText)}
+          type='tinygrailPlain'
           size={textSize}
-          lineHeight={1}
-          bold
-          align={percent > 0.5 ? 'center' : 'left'}
+          lineHeight={compact ? 10 : 14}
+          align={onHero ? 'left' : 'center'}
           numberOfLines={1}
-          shadow
+          adjustsFontSizeToFit
         >
           {text}
         </Text>
-      </Flex>
+        {!!action && <View style={styles.action}>{action}</View>}
+      </View>
+      <View style={stl(styles.track, compact && styles.trackXs)} pointerEvents='none'>
+        {star && !compact && (
+          <Svg width={9} height={9} viewBox='0 0 12 12'>
+            <Path d={MARK.star} fill={color} />
+            <Path d={MARK.starFacet} {...facet} />
+          </Svg>
+        )}
+        <View style={stl(styles.rail, { height })}>
+          <View style={stl(styles.slot, { marginLeft: half })}>
+            {!!crack && (
+              <Svg width='100%' height={height} viewBox='0 0 100 4' preserveAspectRatio='none'>
+                <Path d={crack} fill={styles.crack.color} fillOpacity={shattered ? 0.5 : 0.38} />
+              </Svg>
+            )}
+          </View>
+          <Svg width={half} height={height} viewBox='0 0 2 4'>
+            <Path d={MARK.right} fill={styles.slot.backgroundColor} />
+          </Svg>
+          <View style={stl(styles.fill, { width: `${percent * 100}%` as const, minWidth: height })}>
+            <Svg width={half} height={height} viewBox='0 0 2 4'>
+              <Path d={MARK.left} fill={color} />
+              <Path d={MARK.leftFacet} {...facet} />
+            </Svg>
+            <View style={stl(styles.body, styles[state])}>
+              <Svg width='100%' height={height} viewBox='0 0 100 4' preserveAspectRatio='none'>
+                <Path d={MARK.bodyFacet} {...facet} />
+              </Svg>
+            </View>
+            <Svg width={half} height={height} viewBox='0 0 2 4'>
+              <Path d={MARK.right} fill={color} />
+              <Path d={MARK.rightFacet} {...facet} />
+            </Svg>
+          </View>
+        </View>
+      </View>
     </View>
   )
 }

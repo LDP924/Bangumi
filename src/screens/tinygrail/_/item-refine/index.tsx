@@ -2,14 +2,14 @@
  * @Author: czy0729
  * @Date: 2024-03-03 06:24:39
  * @Last Modified by: czy0729
- * @Last Modified time: 2026-04-09 09:25:04
+ * @Last Modified time: 2026-12-22 09:23:21
  */
 import { observer } from 'mobx-react'
 import { Flex, Image, Text, Touchable } from '@components'
 import { _, useStore } from '@stores'
 import { tinygrailOSS } from '@utils'
 import { IMG_HEIGHT_SM, IMG_WIDTH_SM } from '@constants'
-import { getOnPress } from '../item/utils'
+import { getOnPress } from '@tinygrail/ui/utils'
 import Progress from '../progress'
 import Rank from '../rank'
 import Refine from '../refine'
@@ -43,7 +43,7 @@ function ItemRefine({
     <Flex style={styles.container} align='start'>
       <Touchable onPress={onPress}>
         <Image
-          src={tinygrailOSS(cover)}
+          src={tinygrailOSS(cover, 480)}
           width={IMG_WIDTH_SM}
           height={IMG_HEIGHT_SM}
           radius
